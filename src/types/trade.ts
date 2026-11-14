@@ -116,10 +116,23 @@ export interface EquityPoint {
   tradeId?: string;
   symbol?: string;
   pnl: number;
+  /** Real account balance at this point: starting capital + cash flows so far + trading P&L so far. */
   equity: number;
+  /** Peak-to-here drawdown. The peak is shifted by every deposit/withdrawal, so cash flows never count. */
   drawdown: number;
   disciplinedEquity: number;
   disciplineDelta: number;
+  /** Capital in the account at this point (starting capital + net deposits/withdrawals so far). */
+  capital: number;
+  /** Time-weighted return (%) up to this point; unaffected by when or how much was deposited/withdrawn. */
+  returnPct: number;
+  /** Event timestamp (ms) used for ordering. */
+  ts: number;
+  /** Set only on cash-flow points: signed amount (+deposit / -withdrawal). */
+  cashFlow?: number;
+  cashFlowType?: 'deposit' | 'withdrawal';
+  cashFlowNote?: string;
+  txId?: string;
 }
 
 export interface MistakeAnalysis {
@@ -202,11 +215,20 @@ export interface RiskCalcResult {
 
 export interface CapitalTransaction {
   id: string;
-  date: string; // ISO string
+  /** ISO timestamp of when the cash moved. This is the point where the equity curve steps. */
+  date: string;
   type: 'deposit' | 'withdrawal';
   amount: number;
   note?: string;
+  /** Snapshots taken when the entry was created; the ledger UI shows the live balance from the curve instead. */
   balanceBefore: number;
   balanceAfter: number;
+  /**
+   * True once the entry is part of the cash-flow ledger model, where `startingBalance` is the capital the
+   * account began with and every transaction is applied on top of it on its own date. Entries without
+   * this flag come from the old model (which folded each deposit into `startingBalance`) and are
+   * migrated once on load - see utils/capitalLedger.ts.
+   */
+  ledger?: boolean;
 }
 

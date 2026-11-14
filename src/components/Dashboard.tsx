@@ -31,6 +31,8 @@ interface DashboardProps {
   trades: Trade[];
   equityData: EquityPoint[];
   startingBalance: number;
+  /** Capital put into the account so far (starting capital + net deposits/withdrawals). */
+  capitalBase?: number;
   userId?: string;
   monthlyTargetAmount?: number;
   monthlyTargetType?: 'dollar' | 'percent';
@@ -54,6 +56,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   trades,
   equityData,
   startingBalance,
+  capitalBase,
   userId,
   monthlyTargetAmount,
   monthlyTargetType,
@@ -331,7 +334,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Goal tracker */}
       <MonthlyTargetTracker
         trades={trades}
-        startingBalance={startingBalance}
+        startingBalance={capitalBase ?? startingBalance}
         userId={userId}
         initialTargetAmount={monthlyTargetAmount}
         initialTargetType={monthlyTargetType}

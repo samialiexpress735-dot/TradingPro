@@ -2,6 +2,29 @@
 
 Unzip over the repo root (same folder structure).
 
+## Deposits & withdrawals are now cash flows, not performance
+Before: a deposit rewrote startingBalance, so the whole curve shifted, past returns changed, the chart showed nothing
+and deleting a transaction left the balance untouched.
+Now:    startingBalance is only the capital the account began with. Deposits/withdrawals are a ledger applied on their own date.
+          account balance = startingBalance + net deposits/withdrawals + realized trading P&L
+- Chart:    the curve is untouched before the date, then steps up/down; a ▲ (deposit) / ▼ (withdrawal) marker with a tooltip
+            ("Deposit +$5,000"); a dashed step line shows the capital in the account.
+- Views:    Equity = real balance with steps and markers. P&L = pure trading result, no cash flows at all.
+- Excluded: the drawdown peak moves with every cash flow (a withdrawal is not a drawdown, a deposit is not a new high).
+            Net P&L, win rate, expectancy etc. are computed from trades only and are unchanged.
+- Return %: time-weighted (each stretch between cash flows is measured on the equity it started with, then chained), so
+            adding or removing cash never rewrites past returns. With no cash flows it is exactly P&L / starting balance.
+- Delete:   removing a transaction removes its step and its effect on the balance together.
+- Date:     the modal has a date field (today by default, no future dates). Withdrawals are validated against the balance
+            on that date and at every later point, so a back-dated withdrawal cannot push the curve below $0.
+- Existing data is migrated automatically on first load (no SQL needed): entries saved by the old model are flagged and
+  their net amount is taken back out of startingBalance, so today's balance is unchanged but the history is now correct.
+  Old transactions that were already deleted could not be reversed (that was the bug) and stay in the starting capital.
+New:      src/utils/capitalLedger.ts, tests/equityCurve.test.ts
+Changed:  src/utils/calculations.ts (generateEquityCurve), src/types/trade.ts, src/App.tsx, src/components/EquityChart.tsx,
+          src/components/DepositWithdrawModal.tsx, src/components/Dashboard.tsx (monthly % target uses capital incl. deposits)
+No database or API changes.
+
 ## Fix: "The news API is not available on this deployment"
 New:      api/news/feed.ts   (Vercel serverless function for GET /api/news/feed)
 Changed:  server.ts          (now reuses api/news/feed.ts instead of its own copy)

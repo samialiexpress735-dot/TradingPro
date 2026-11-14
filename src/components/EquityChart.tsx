@@ -29,12 +29,22 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // "Capital" (shown once there are deposits/withdrawals) is longer than "Base", so it needs a little more room.
+  const roomForLabel = viewMode === 'equity' && data.some((d) => d.cashFlow !== undefined) ? 12 : 0;
   const pad = size.w < 520
-    ? { top: 16, right: 34, bottom: 26, left: 48 }
-    : { top: 20, right: 40, bottom: 30, left: 60 };
+    ? { top: 16, right: 34 + roomForLabel, bottom: 26, left: 48 }
+    : { top: 20, right: 40 + roomForLabel, bottom: 30, left: 60 };
 
   const finalPoint = data.length > 0 ? data[data.length - 1] : null;
   const totalDisciplineDelta = finalPoint ? finalPoint.disciplineDelta || 0 : 0;
+
+  // Equity = real account balance, with a step + marker for every deposit/withdrawal.
+  // P&L = pure trading performance, so cash flows are left out entirely.
+  const series = useMemo(
+    () => (viewMode === 'pnl' ? data.filter((d) => d.cashFlow === undefined) : data),
+    [data, viewMode]
+  );
+  const hasCashFlows = data.some((d) => d.cashFlow !== undefined);
 
   const {
     minVal,
@@ -42,34 +52,34 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
     pathD,
     areaD,
     disciplinedPathD,
+    capitalPathD,
     points,
     baselineY,
-    peakEquity,
   } = useMemo(() => {
-    if (!data || data.length === 0) {
+    if (!series || series.length === 0) {
       return {
         minVal: 0,
         maxVal: 1,
         pathD: '',
         areaD: '',
         disciplinedPathD: '',
+        capitalPathD: '',
         points: [],
         baselineY: 0,
-        peakEquity: startingBalance,
       };
     }
 
-    const actualVals = data.map((d) => (viewMode === 'equity' ? d.equity : d.equity - startingBalance));
-    const discVals = data.map((d) =>
-      viewMode === 'equity'
-        ? d.disciplinedEquity ?? d.equity
-        : (d.disciplinedEquity ?? d.equity) - startingBalance
-    );
+    // Value shown for a point: balance (equity view) or balance minus the capital in the account (P&L view).
+    const valueOf = (d: EquityPoint) => (viewMode === 'equity' ? d.equity : d.equity - d.capital);
+    const discValueOf = (d: EquityPoint) =>
+      viewMode === 'equity' ? d.disciplinedEquity ?? d.equity : (d.disciplinedEquity ?? d.equity) - d.capital;
+
+    const actualVals = series.map(valueOf);
+    const discVals = series.map(discValueOf);
 
     const allValues = [...actualVals, ...(curveMode !== 'actual' ? discVals : [])];
     const rawMin = Math.min(...allValues);
     const rawMax = Math.max(...allValues);
-    const peak = Math.max(...data.map((d) => d.equity));
 
     // Pad limits
     // The old fixed $100 floor flattened any account whose moves were smaller than that
@@ -86,55 +96,73 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
     const chartW = width - padding.left - padding.right;
     const chartH = height - padding.top - padding.bottom;
 
-    const scaleX = (i: number) => padding.left + (i / Math.max(1, data.length - 1)) * chartW;
+    const scaleX = (i: number) => padding.left + (i / Math.max(1, series.length - 1)) * chartW;
     const scaleY = (v: number) => padding.top + chartH - ((v - min) / (max - min)) * chartH;
+    const clampY = (y: number) => Math.max(padding.top, Math.min(padding.top + chartH, y));
 
-    const pts = data.map((d, i) => {
-      const val = viewMode === 'equity' ? d.equity : d.equity - startingBalance;
-      const discVal =
-        viewMode === 'equity'
-          ? d.disciplinedEquity ?? d.equity
-          : (d.disciplinedEquity ?? d.equity) - startingBalance;
+    const pts = series.map((d, i) => {
+      const val = valueOf(d);
+      const discVal = discValueOf(d);
+      // In the equity view a cash-flow point is a vertical step: the curve stays level up to this
+      // x, then jumps by the amount. `fromY` is where the jump starts (the level just before it).
+      const flow = viewMode === 'equity' ? d.cashFlow : undefined;
 
       return {
         x: scaleX(i),
         y: scaleY(val),
         discY: scaleY(discVal),
+        fromY: flow !== undefined ? scaleY(val - flow) : scaleY(val),
+        fromDiscY: flow !== undefined ? scaleY(discVal - flow) : scaleY(discVal),
+        flow,
         raw: d,
         val,
         discVal,
       };
     });
 
-    // Actual curve path
-    let pD = '';
-    pts.forEach((pt, i) => {
-      if (i === 0) {
-        pD += `M ${pt.x} ${pt.y}`;
-      } else {
+    // Smooth between trades, and a straight vertical step at a cash flow.
+    const buildPath = (yOf: (p: (typeof pts)[number]) => number, fromYOf: (p: (typeof pts)[number]) => number) => {
+      let d = '';
+      pts.forEach((pt, i) => {
+        if (i === 0) {
+          d += `M ${pt.x} ${yOf(pt)}`;
+          return;
+        }
         const prev = pts[i - 1];
-        const cp1x = prev.x + (pt.x - prev.x) / 2;
-        const cp2x = prev.x + (pt.x - prev.x) / 2;
-        pD += ` C ${cp1x} ${prev.y}, ${cp2x} ${pt.y}, ${pt.x} ${pt.y}`;
-      }
-    });
+        const midX = prev.x + (pt.x - prev.x) / 2;
+        if (pt.flow !== undefined) {
+          const fromY = fromYOf(pt);
+          d += ` C ${midX} ${yOf(prev)}, ${midX} ${fromY}, ${pt.x} ${fromY} L ${pt.x} ${yOf(pt)}`;
+        } else {
+          d += ` C ${midX} ${yOf(prev)}, ${midX} ${yOf(pt)}, ${pt.x} ${yOf(pt)}`;
+        }
+      });
+      return d;
+    };
 
-    // Disciplined curve path
-    let dD = '';
-    pts.forEach((pt, i) => {
-      if (i === 0) {
-        dD += `M ${pt.x} ${pt.discY}`;
-      } else {
-        const prev = pts[i - 1];
-        const cp1x = prev.x + (pt.x - prev.x) / 2;
-        const cp2x = prev.x + (pt.x - prev.x) / 2;
-        dD += ` C ${cp1x} ${prev.discY}, ${cp2x} ${pt.discY}, ${pt.x} ${pt.discY}`;
-      }
-    });
+    const pD = buildPath((p) => p.y, (p) => p.fromY);
+    const dD = buildPath((p) => p.discY, (p) => p.fromDiscY);
 
-    const baselineVal = viewMode === 'equity' ? startingBalance : 0;
-    const baseY = Math.max(padding.top, Math.min(padding.top + chartH, scaleY(baselineVal)));
-    const aD = `${pD} L ${pts[pts.length - 1].x} ${baseY} L ${pts[0].x} ${baseY} Z`;
+    // The dashed reference line. Equity view: capital in the account over time (flat until a cash flow,
+    // then a step), so the gap between the curve and the line is profit. P&L view: zero.
+    let cD = '';
+    let back = '';
+    let baseY = clampY(scaleY(viewMode === 'equity' ? series[0].capital : 0));
+    if (viewMode === 'equity') {
+      const capYs = pts.map((pt) => clampY(scaleY(pt.raw.capital)));
+      capYs.forEach((y, i) => {
+        cD += i === 0 ? `M ${pts[i].x} ${y}` : ` L ${pts[i].x} ${capYs[i - 1]} L ${pts[i].x} ${y}`;
+      });
+      // Close the area along the capital line (walked backwards) so the fill is exactly the profit.
+      for (let i = pts.length - 1; i >= 0; i--) {
+        back += ` L ${pts[i].x} ${capYs[i]}`;
+        if (i > 0 && capYs[i - 1] !== capYs[i]) back += ` L ${pts[i].x} ${capYs[i - 1]}`;
+      }
+      baseY = capYs[capYs.length - 1];
+    } else {
+      back = ` L ${pts[pts.length - 1].x} ${baseY} L ${pts[0].x} ${baseY}`;
+    }
+    const aD = `${pD}${back} Z`;
 
     return {
       minVal: min,
@@ -142,17 +170,28 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
       pathD: pD,
       areaD: aD,
       disciplinedPathD: dD,
+      capitalPathD: cD,
       points: pts,
       baselineY: baseY,
-      peakEquity: peak,
     };
-  }, [data, viewMode, curveMode, startingBalance, size.w, size.h]);
+  }, [series, viewMode, curveMode, size.w, size.h]);
 
   const hitW = Math.max(8, Math.min(30, (size.w - pad.left - pad.right) / Math.max(1, points.length - 1)));
   const activePoint = hoverIndex !== null && points[hoverIndex] ? points[hoverIndex] : points[points.length - 1];
 
-  const netGain = data.length > 0 ? data[data.length - 1].equity - startingBalance : 0;
+  // Trading result only: balance minus the capital that was actually in the account. A deposit is not
+  // profit and a withdrawal is not a loss. The % is time-weighted (see generateEquityCurve), so it
+  // does not change retroactively when cash is added or removed.
+  const netGain = finalPoint ? finalPoint.equity - finalPoint.capital : 0;
+  const returnPct = finalPoint ? finalPoint.returnPct : 0;
   const isPositive = netGain >= 0;
+
+  // Highest balance so far, shifted by cash flows exactly like the drawdown peak (peak - drawdown = equity).
+  const peakEquity = finalPoint
+    ? viewMode === 'equity'
+      ? finalPoint.equity + finalPoint.drawdown
+      : finalPoint.equity - finalPoint.capital + finalPoint.drawdown
+    : startingBalance;
 
   // Y-axis labels: add decimals when the visible range is small so cents are not rounded away
   const axisSpan = maxVal - minVal;
@@ -180,10 +219,15 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
           </div>
           <div className="flex items-baseline gap-3 mt-1">
             <span className="text-2xl font-bold font-mono text-ink tracking-tight">
-              ${(activePoint?.raw.equity ?? startingBalance).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              {viewMode === 'pnl'
+                ? `${(activePoint?.val ?? 0) < 0 ? '-' : ''}$${Math.abs(activePoint?.val ?? 0).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`
+                : `$${(activePoint?.raw.equity ?? startingBalance).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
             </span>
             <span
               className={`text-sm font-mono font-semibold px-2 py-0.5 rounded-md ${
@@ -192,8 +236,8 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
                   : 'bg-loss-bg text-loss border border-loss-line'
               }`}
             >
-              {isPositive ? '+' : ''}${netGain.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (
-              {((netGain / startingBalance) * 100).toFixed(2)}%)
+              {isPositive ? '+' : '-'}${Math.abs(netGain).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (
+              {returnPct.toFixed(2)}%)
             </span>
           </div>
         </div>
@@ -330,18 +374,22 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
             );
           })}
 
-          {/* Baseline starting equity line */}
-          <line
-            x1={pad.left}
-            y1={baselineY}
-            x2={size.w - pad.right}
-            y2={baselineY}
-            stroke="var(--faint)"
-            strokeDasharray="4 4"
-            strokeWidth="1.2"
-          />
+          {/* Reference line: capital in the account (steps with deposits/withdrawals) or zero in P&L view */}
+          {viewMode === 'equity' && capitalPathD ? (
+            <path d={capitalPathD} fill="none" stroke="var(--faint)" strokeDasharray="4 4" strokeWidth="1.2" />
+          ) : (
+            <line
+              x1={pad.left}
+              y1={baselineY}
+              x2={size.w - pad.right}
+              y2={baselineY}
+              stroke="var(--faint)"
+              strokeDasharray="4 4"
+              strokeWidth="1.2"
+            />
+          )}
           <text x={size.w - pad.right + 5} y={baselineY + 3} fill="var(--faint)" fontSize="9" textAnchor="start" fontFamily="Geist Mono, ui-monospace, monospace">
-            Base
+            {viewMode === 'equity' && hasCashFlows ? 'Capital' : 'Base'}
           </text>
 
           {/* Area fill for actual */}
@@ -410,6 +458,27 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
               )}
             </g>
           ))}
+
+          {/* Deposit / withdrawal markers sit on top of the hover columns so their tooltip shows */}
+          {points.map((pt, i) => {
+            if (pt.flow === undefined) return null;
+            const isDeposit = pt.flow > 0;
+            const amount = Math.abs(pt.flow).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const label = `${isDeposit ? 'Deposit +' : 'Withdrawal -'}$${amount}`;
+            const s = 6;
+            // deposit: ▲ just below the new level; withdrawal: ▼ just above it, so the curve stays visible
+            const tri = isDeposit
+              ? `M ${pt.x} ${pt.y + 3} l ${s} ${s * 1.6} l ${-2 * s} 0 Z`
+              : `M ${pt.x} ${pt.y - 3} l ${s} ${-s * 1.6} l ${-2 * s} 0 Z`;
+            return (
+              <g key={`flow-${i}`} className="cursor-pointer" onMouseEnter={() => setHoverIndex(i)} onClick={() => setHoverIndex(i)}>
+                <title>{`${label}${pt.raw.cashFlowNote ? ` · ${pt.raw.cashFlowNote}` : ''} · ${pt.raw.date}`}</title>
+                <path d={tri} fill="var(--brand)" stroke="var(--surface)" strokeWidth="1.5" strokeLinejoin="round" />
+                {/* larger invisible target so the marker is easy to hover / tap */}
+                <circle cx={pt.x} cy={pt.y + (isDeposit ? 9 : -9)} r="12" fill="transparent" />
+              </g>
+            );
+          })}
         </svg>
         </div>
 
@@ -420,6 +489,15 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
               <span>Date: <strong className="text-ink">{activePoint.raw.date}</strong></span>
               {activePoint.raw.symbol && (
                 <span>Trade: <strong className="text-brand">{activePoint.raw.symbol}</strong></span>
+              )}
+              {viewMode === 'equity' && activePoint.raw.cashFlow !== undefined && (
+                <span>
+                  {activePoint.raw.cashFlow > 0 ? 'Deposit' : 'Withdrawal'}:{' '}
+                  <strong className="text-brand">
+                    {activePoint.raw.cashFlow > 0 ? '+' : '-'}${Math.abs(activePoint.raw.cashFlow).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </strong>
+                  {activePoint.raw.cashFlowNote ? <span className="text-faint"> ({activePoint.raw.cashFlowNote})</span> : null}
+                </span>
               )}
               {activePoint.raw.pnl !== undefined && activePoint.raw.pnl !== 0 && (
                 <span>

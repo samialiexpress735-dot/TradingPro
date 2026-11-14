@@ -15,15 +15,22 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CapitalTransaction } from '../types/trade';
+import { localDateString } from '../utils/dateHelpers';
+import { transactionTime } from '../utils/capitalLedger';
 import confetti from 'canvas-confetti';
 
 interface DepositWithdrawModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentBalance: number;
-  onApplyAdjustment: (newBalance: number, transaction: CapitalTransaction) => void;
+  /** Adds the entry to the ledger. The equity curve steps by its amount on its date. */
+  onApplyAdjustment: (transaction: CapitalTransaction) => void;
   transactions: CapitalTransaction[];
   onDeleteTransaction?: (transactionId: string) => void;
+  /** Live account balance right after each ledger entry (read off the equity curve). */
+  balanceAfterTransaction?: Record<string, number>;
+  /** Largest withdrawal that keeps the balance at or above zero from the given day (YYYY-MM-DD) onward. */
+  getWithdrawLimit?: (day: string) => number;
 }
 
 export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
@@ -33,16 +40,28 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   onApplyAdjustment,
   transactions = [],
   onDeleteTransaction,
+  balanceAfterTransaction,
+  getWithdrawLimit,
 }) => {
   const [activeTab, setActiveTab] = useState<'deposit' | 'withdraw' | 'history'>('deposit');
   const [amountStr, setAmountStr] = useState<string>('5000');
   const [memoCategory, setMemoCategory] = useState<string>('Simulated Account Top-Up');
   const [customMemo, setCustomMemo] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dateStr, setDateStr] = useState<string>(() => localDateString());
 
   if (!isOpen) return null;
 
+  const today = localDateString();
   const parsedAmount = Math.abs(parseFloat(amountStr) || 0);
+  const isValidDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr <= today;
+  const isBackdated = isValidDate && dateStr < today;
+  // The most that can be withdrawn on the chosen day without the balance going negative at any later point.
+  const withdrawLimit = isValidDate
+    ? getWithdrawLimit
+      ? getWithdrawLimit(dateStr)
+      : currentBalance
+    : currentBalance;
 
   const calculateNewBalance = (): number => {
     if (activeTab === 'deposit') {
@@ -52,7 +71,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   };
 
   const newBalance = calculateNewBalance();
-  const isWithdrawalValid = activeTab !== 'withdraw' || (parsedAmount > 0 && parsedAmount <= currentBalance);
+  const isWithdrawalValid = activeTab !== 'withdraw' || (parsedAmount > 0 && parsedAmount <= withdrawLimit);
 
   const depositPresets = [500, 1000, 2500, 5000, 10000, 25000];
   const withdrawPresets = [500, 1000, 2500, 5000, 10000];
@@ -66,22 +85,37 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
       return;
     }
 
-    if (activeTab === 'withdraw' && parsedAmount > currentBalance) {
-      setErrorMsg(`Withdrawal amount cannot exceed current simulated balance ($${currentBalance.toLocaleString()}).`);
+    if (!isValidDate) {
+      setErrorMsg('Please choose a valid date that is not in the future.');
       return;
     }
 
+    if (activeTab === 'withdraw' && parsedAmount > withdrawLimit) {
+      setErrorMsg(
+        isBackdated
+          ? `On ${dateStr} the most you can withdraw is $${withdrawLimit.toLocaleString()} without the balance going below $0 on or after that date.`
+          : `Withdrawal amount cannot exceed current simulated balance ($${withdrawLimit.toLocaleString()}).`
+      );
+      return;
+    }
+
+    // Today: stamp the real time so it sorts correctly against today's trades.
+    // An earlier day: start of that day, so every trade from that day on follows the cash flow.
+    const occurredAt = isBackdated ? new Date(`${dateStr}T00:00:00`) : new Date();
+
     const transaction: CapitalTransaction = {
       id: `cap_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      date: new Date().toISOString(),
+      date: occurredAt.toISOString(),
       type: activeTab === 'deposit' ? 'deposit' : 'withdrawal',
       amount: parsedAmount,
       note: customMemo.trim() || memoCategory,
       balanceBefore: currentBalance,
       balanceAfter: newBalance,
+      ledger: true,
     };
 
-    onApplyAdjustment(newBalance, transaction);
+    onApplyAdjustment(transaction);
+    setDateStr(localDateString());
 
     // Trigger subtle celebratory confetti on deposit
     if (activeTab === 'deposit') {
@@ -134,7 +168,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
         <div className="bg-sunken border-b border-line px-5 py-3 flex items-center justify-between">
           <div className="space-y-0.5">
             <span className="text-[10px] font-mono text-faint uppercase tracking-wider block">
-              Current Base Capital
+              Account Balance
             </span>
             <div className="text-xl sm:text-2xl font-extrabold font-mono text-ink">
               ${currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -222,7 +256,9 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {transactions.map((tx) => {
+                  {[...transactions]
+                    .sort((a, b) => transactionTime(b) - transactionTime(a))
+                    .map((tx) => {
                     const isDep = tx.type === 'deposit';
                     return (
                       <div
@@ -260,7 +296,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                             {isDep ? '+' : '-'}${tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                           </div>
                           <div className="text-[10px] text-faint font-mono">
-                            Bal: ${tx.balanceAfter.toLocaleString('en-US', { minimumFractionDigits: 0 })}
+                            Bal: ${(balanceAfterTransaction?.[tx.id] ?? tx.balanceAfter).toLocaleString('en-US', { minimumFractionDigits: 0 })}
                           </div>
                         </div>
 
@@ -268,7 +304,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                           <button
                             onClick={() => onDeleteTransaction(tx.id)}
                             className="p-1 text-faint hover:text-rose-600 transition cursor-pointer"
-                            title="Remove transaction"
+                            title="Remove transaction and undo its effect on the balance and chart"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -333,6 +369,24 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                 </div>
               </div>
 
+              {/* Date the cash moved: the equity curve steps on this day */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-ink-soft flex items-center justify-between">
+                  <span>Date</span>
+                  <span className="text-[10px] text-faint font-normal">The chart steps on this day</span>
+                </label>
+                <input
+                  type="date"
+                  value={dateStr}
+                  max={today}
+                  onChange={(e) => {
+                    setDateStr(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-surface border border-line-brand focus:border-brand text-xs font-mono text-ink outline-hidden"
+                />
+              </div>
+
               {/* Reason / Category */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-ink-soft">
@@ -383,7 +437,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                   Capital Balance Projection
                 </span>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">Starting Base:</span>
+                  <span className="text-muted">Current Balance:</span>
                   <span className="font-mono font-medium text-ink">
                     ${currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
@@ -401,7 +455,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                   </span>
                 </div>
                 <div className="pt-2 border-t border-line-brand flex items-center justify-between">
-                  <span className="text-xs font-bold text-ink">New Starting Balance:</span>
+                  <span className="text-xs font-bold text-ink">New Balance:</span>
                   <span className="text-base font-extrabold font-mono text-brand">
                     ${newBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>

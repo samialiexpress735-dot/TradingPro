@@ -7,6 +7,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Trade, Strategy, AssetClass, CapitalTransaction } from './types/trade';
 import { INITIAL_STRATEGIES, SAMPLE_DEMO_TRADES } from './data/mockTrades';
 import { calculateStats, generateEquityCurve, classifyOutcome } from './utils/calculations';
+import { netCashFlow, migrateLegacyCapital } from './utils/capitalLedger';
+import { localDateString } from './utils/dateHelpers';
 import {
   supabase,
   isSupabaseConfigured,
@@ -162,7 +164,25 @@ export default function App() {
   };
 
   // Load and apply all user settings
-  const applyLoadedUserSettings = useCallback((settings: UserSettings) => {
+  const applyLoadedUserSettings = useCallback((rawSettings: UserSettings, settingsUserId: string) => {
+    // Older versions folded every deposit/withdrawal into startingBalance. Convert once so that
+    // startingBalance is the real starting capital and each transaction is applied on its own date.
+    let settings = rawSettings;
+    if (rawSettings.startingBalance !== undefined && rawSettings.startingBalance !== null) {
+      const migration = migrateLegacyCapital(rawSettings.startingBalance, rawSettings.capitalTransactions);
+      if (migration.migrated) {
+        settings = {
+          ...rawSettings,
+          startingBalance: migration.startingBalance,
+          capitalTransactions: migration.transactions,
+        };
+        // Both values are saved together so they can never disagree.
+        saveUserSettings(settingsUserId, {
+          startingBalance: migration.startingBalance,
+          capitalTransactions: migration.transactions,
+        }).catch((e) => console.error('Error saving migrated capital ledger:', e));
+      }
+    }
     setUserSettings(settings);
     if (settings.startingBalance !== undefined && settings.startingBalance !== null) {
       setStartingBalance(settings.startingBalance);
@@ -326,7 +346,7 @@ export default function App() {
         // 3. Fetch user settings (balance, monthly target, binance api key, capital adjustments, monetization) from Supabase
         const settings = await fetchUserSettings(uid);
         if (settings) {
-          applyLoadedUserSettings(settings);
+          applyLoadedUserSettings(settings, uid);
         }
       } catch (err) {
         console.error('Error synchronizing with Supabase:', err);
@@ -363,7 +383,7 @@ export default function App() {
           } else {
             fetchUserSettings('default_guest').then((settings) => {
               if (settings) {
-                applyLoadedUserSettings(settings);
+                applyLoadedUserSettings(settings, 'default_guest');
               }
             });
           }
@@ -392,7 +412,7 @@ export default function App() {
       } else {
         fetchUserSettings('default_guest').then((settings) => {
           if (settings) {
-            applyLoadedUserSettings(settings);
+            applyLoadedUserSettings(settings, 'default_guest');
           }
         });
       }
@@ -402,12 +422,13 @@ export default function App() {
   // Derived calculations
   const performanceStats = useMemo(() => calculateStats(trades), [trades]);
   const equityCurveData = useMemo(
-    () => generateEquityCurve(trades, startingBalance),
-    [trades, startingBalance]
+    () => generateEquityCurve(trades, startingBalance, capitalTransactions),
+    [trades, startingBalance, capitalTransactions]
   );
 
-  // Account balance = deposited capital (startingBalance) + realized P&L of closed trades.
-  // startingBalance only changes through deposits/withdrawals; trades move the balance via P&L.
+  // Account balance = starting capital + net deposits/withdrawals + realized P&L of closed trades.
+  // startingBalance is never rewritten by a deposit or withdrawal: those live in the ledger
+  // (capitalTransactions) and are applied on their own dates, so deleting one fully reverses it.
   const realizedPnl = useMemo(
     () =>
       Number(
@@ -418,24 +439,49 @@ export default function App() {
       ),
     [trades]
   );
-  const accountBalance = Number((startingBalance + realizedPnl).toFixed(2));
+  const cashFlowTotal = useMemo(() => netCashFlow(capitalTransactions), [capitalTransactions]);
+  const accountBalance = Number((startingBalance + cashFlowTotal + realizedPnl).toFixed(2));
+  // Capital put into the account so far (starting capital + net deposits); base for % targets.
+  const contributedCapital = Number((startingBalance + cashFlowTotal).toFixed(2));
+
+  // Balance of the account right after each ledger entry, read off the curve (shown in the ledger list).
+  const balanceAfterTransaction = useMemo(() => {
+    const map: Record<string, number> = {};
+    equityCurveData.forEach((p) => {
+      if (p.txId) map[p.txId] = p.equity;
+    });
+    return map;
+  }, [equityCurveData]);
+
+  // Largest withdrawal that keeps the balance >= 0 from the chosen day onward. A back-dated withdrawal
+  // also lowers every later point on the curve, so those count too.
+  const getWithdrawLimit = (day: string): number => {
+    const today = localDateString();
+    const effectiveTs = day >= today ? Date.now() : new Date(`${day}T00:00:00`).getTime();
+    let before = startingBalance;
+    let lowestAfter = Infinity;
+    equityCurveData.forEach((p) => {
+      if (p.ts < effectiveTs) before = p.equity;
+      else lowestAfter = Math.min(lowestAfter, p.equity);
+    });
+    return Math.max(0, Number(Math.min(before, lowestAfter).toFixed(2)));
+  };
 
   // Daily loss limit (tracks today's realized loss against a user-set cap)
   const dailyLimit = useDailyLossLimit(trades, accountBalance, user?.id);
   const [dismissedLimitDay, setDismissedLimitDay] = useState<string | null>(null);
 
-  // Capital adjustments (paper deposits and withdrawals)
-  // `newBalance` is the new total account balance (including P&L), so strip P&L
-  // back out before storing it as the capital base.
-  const handleApplyCapitalAdjustment = async (newBalance: number, transaction: CapitalTransaction) => {
-    const newStartingBalance = Number((newBalance - realizedPnl).toFixed(2));
-    setStartingBalance(newStartingBalance);
+  // Capital adjustments (paper deposits and withdrawals).
+  // A transaction is only added to / removed from the ledger. startingBalance is left alone, so the
+  // curve, balance and returns all follow from the ledger and deleting an entry undoes it completely.
+  // startingBalance is saved alongside the ledger so the two are always stored as a consistent pair.
+  const handleApplyCapitalAdjustment = async (transaction: CapitalTransaction) => {
     const updatedTxs = [transaction, ...capitalTransactions];
     setCapitalTransactions(updatedTxs);
 
     const targetUserId = user?.id || 'default_guest';
     await saveUserSettings(targetUserId, {
-      startingBalance: newStartingBalance,
+      startingBalance,
       capitalTransactions: updatedTxs,
     });
   };
@@ -650,8 +696,8 @@ export default function App() {
   };
 
   const handleUpdateBalance = (newBalance: number) => {
-    // newBalance is the desired total balance; store the capital base without P&L
-    const newStartingBalance = Number((newBalance - realizedPnl).toFixed(2));
+    // newBalance is the desired total balance; store the starting capital without cash flows and P&L
+    const newStartingBalance = Number((newBalance - cashFlowTotal - realizedPnl).toFixed(2));
     setStartingBalance(newStartingBalance);
     if (user?.id) {
       saveUserSettings(user.id, { startingBalance: newStartingBalance }).catch((e) =>
@@ -712,6 +758,7 @@ export default function App() {
             trades={trades}
             equityData={equityCurveData}
             startingBalance={startingBalance}
+            capitalBase={contributedCapital}
             userId={user?.id}
             monthlyTargetAmount={monthlyTargetAmount}
             monthlyTargetType={monthlyTargetType}
@@ -854,6 +901,8 @@ export default function App() {
         onApplyAdjustment={handleApplyCapitalAdjustment}
         transactions={capitalTransactions}
         onDeleteTransaction={handleDeleteCapitalTransaction}
+        balanceAfterTransaction={balanceAfterTransaction}
+        getWithdrawLimit={getWithdrawLimit}
       />
 
       {/* PWA Offline Network Toast */}

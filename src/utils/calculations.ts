@@ -5,7 +5,10 @@ import {
   EquityPoint,
   RiskCalcInput,
   RiskCalcResult,
+  CapitalTransaction,
 } from '../types/trade';
+import { signedFlow, transactionTime } from './capitalLedger';
+import { localDateString } from './dateHelpers';
 
 /** P&L smaller than this (in either direction) counts as breakeven; it only absorbs float noise. */
 export const BREAKEVEN_EPSILON = 0.001;
@@ -207,31 +210,109 @@ export function calculateStats(trades: Trade[]): PerformanceStats {
   };
 }
 
-export function generateEquityCurve(trades: Trade[], startingBalance: number = 25000): EquityPoint[] {
-  const closed = trades.filter((t) => t.status === 'closed');
-  const sorted = [...closed].sort((a, b) => {
-    const timeA = new Date(`${a.date}T${a.time || '00:00'}`).getTime();
-    const timeB = new Date(`${b.date}T${b.time || '00:00'}`).getTime();
-    return timeA - timeB;
+/**
+ * Builds the account equity curve from closed trades and capital transactions.
+ *
+ * - Trades move equity by their P&L, in the order they were entered (unchanged behaviour).
+ * - A deposit/withdrawal is its own point: the curve is untouched before its timestamp, then steps up or
+ *   down by the amount, and later trades continue from the new level. If a trade and a cash flow share the
+ *   same timestamp, the cash flow is applied first.
+ * - Cash flows are never performance. The drawdown peak moves by the same amount as the cash flow, so a
+ *   withdrawal is not a drawdown and a deposit is not a new high, and `returnPct` is time-weighted: each
+ *   stretch between cash flows is measured against the equity it started with, then the stretches are
+ *   chained. With no cash flows it is exactly P&L / starting balance.
+ *
+ * `pnl`, win rate, expectancy etc. come from calculateStats and never see cash flows.
+ */
+export function generateEquityCurve(
+  trades: Trade[],
+  startingBalance: number = 25000,
+  transactions: CapitalTransaction[] = []
+): EquityPoint[] {
+  type CurveEvent =
+    | { kind: 'flow'; ts: number; tx: CapitalTransaction; flow: number }
+    | { kind: 'trade'; ts: number; trade: Trade };
+
+  const events: CurveEvent[] = [];
+
+  trades
+    .filter((t) => t.status === 'closed')
+    .forEach((trade) => {
+      const ts = new Date(`${trade.date}T${trade.time || '00:00'}`).getTime();
+      events.push({ kind: 'trade', ts: Number.isFinite(ts) ? ts : 0, trade });
+    });
+
+  (transactions || []).forEach((tx) => {
+    const flow = signedFlow(tx);
+    if (flow === 0) return;
+    events.push({ kind: 'flow', ts: transactionTime(tx), tx, flow });
   });
+
+  // Chronological; Array.sort is stable, so same-time trades keep their original relative order.
+  events.sort((a, b) => a.ts - b.ts || (a.kind === b.kind ? 0 : a.kind === 'flow' ? -1 : 1));
+
+  const eventDate = (e: CurveEvent) =>
+    e.kind === 'trade' ? e.trade.date : localDateString(new Date(e.ts));
 
   const points: EquityPoint[] = [
     {
       index: 0,
-      date: sorted.length > 0 ? sorted[0].date : new Date().toISOString().split('T')[0],
+      date: events.length > 0 ? eventDate(events[0]) : localDateString(new Date()),
       pnl: 0,
       equity: startingBalance,
       drawdown: 0,
       disciplinedEquity: startingBalance,
       disciplineDelta: 0,
+      capital: startingBalance,
+      returnPct: 0,
+      ts: events.length > 0 ? events[0].ts : 0,
     },
   ];
 
   let currentEquity = startingBalance;
   let currentDisciplinedEquity = startingBalance;
+  let capital = startingBalance;
   let peak = startingBalance;
 
-  sorted.forEach((t, i) => {
+  // Time-weighted return: `chain` holds the compounded return of all finished stretches,
+  // `segmentStart` the equity at which the current stretch began (right after the latest cash flow).
+  let chain = 1;
+  let segmentStart = startingBalance;
+  const currentReturnPct = () => {
+    const ratio = segmentStart > 0 ? Math.max(0, currentEquity / segmentStart) : 1;
+    return Number(((chain * ratio - 1) * 100).toFixed(2));
+  };
+
+  events.forEach((e) => {
+    if (e.kind === 'flow') {
+      // Close the running stretch at the pre-flow equity, then start a new one at the post-flow equity.
+      if (segmentStart > 0) chain *= Math.max(0, currentEquity / segmentStart);
+      currentEquity += e.flow;
+      currentDisciplinedEquity += e.flow;
+      capital += e.flow;
+      peak += e.flow;
+      segmentStart = currentEquity;
+
+      points.push({
+        index: points.length,
+        date: eventDate(e),
+        pnl: 0,
+        equity: Number(currentEquity.toFixed(2)),
+        drawdown: Number((peak - currentEquity).toFixed(2)),
+        disciplinedEquity: Number(currentDisciplinedEquity.toFixed(2)),
+        disciplineDelta: Number((currentDisciplinedEquity - currentEquity).toFixed(2)),
+        capital: Number(capital.toFixed(2)),
+        returnPct: currentReturnPct(),
+        ts: e.ts,
+        cashFlow: Number(e.flow.toFixed(2)),
+        cashFlowType: e.flow > 0 ? 'deposit' : 'withdrawal',
+        cashFlowNote: e.tx.note,
+        txId: e.tx.id,
+      });
+      return;
+    }
+
+    const t = e.trade;
     currentEquity += t.netPnl;
     if (currentEquity > peak) {
       peak = currentEquity;
@@ -246,7 +327,7 @@ export function generateEquityCurve(trades: Trade[], startingBalance: number = 2
     const delta = currentDisciplinedEquity - currentEquity;
 
     points.push({
-      index: i + 1,
+      index: points.length,
       date: t.exitDate || t.date,
       tradeId: t.id,
       symbol: t.symbol,
@@ -255,6 +336,9 @@ export function generateEquityCurve(trades: Trade[], startingBalance: number = 2
       drawdown: Number(drawdown.toFixed(2)),
       disciplinedEquity: Number(currentDisciplinedEquity.toFixed(2)),
       disciplineDelta: Number(delta.toFixed(2)),
+      capital: Number(capital.toFixed(2)),
+      returnPct: currentReturnPct(),
+      ts: e.ts,
     });
   });
 
