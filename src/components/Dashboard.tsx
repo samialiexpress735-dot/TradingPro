@@ -7,7 +7,6 @@ import { DisciplineLeakCard } from './DisciplineLeakCard';
 import { DailyLossLimitCard } from './DailyLossLimitCard';
 import { DailyLossLimitState } from '../hooks/useDailyLossLimit';
 import { formatPnL, formatSmartAmount } from '../utils/formatters';
-import { AdSenseBanner } from './AdSenseBanner';
 import { StatCard } from './StatCard';
 import {
   TrendingUp,
@@ -337,13 +336,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
         initialTargetAmount={monthlyTargetAmount}
         initialTargetType={monthlyTargetType}
         onTargetChange={onTargetChange}
-      />
-
-      {/* Google AdSense Responsive Leaderboard Display Unit */}
-      <AdSenseBanner
-        publisherId={adSensePublisherId || 'pub-1549023438906458'}
-        slotId={adSenseSlotId}
-        enabled={adSenseEnabled ?? true}
       />
     </div>
   );
