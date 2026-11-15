@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Trade, Strategy, AssetClass, CapitalTransaction } from './types/trade';
 import { INITIAL_STRATEGIES, SAMPLE_DEMO_TRADES } from './data/mockTrades';
-import { calculateStats, generateEquityCurve, classifyOutcome } from './utils/calculations';
+import { calculateStats, generateEquityCurve, classifyOutcome, validateCapitalChange } from './utils/calculations';
 import { netCashFlow, migrateLegacyCapital } from './utils/capitalLedger';
 import { localDateString } from './utils/dateHelpers';
 import {
@@ -454,13 +454,17 @@ export default function App() {
   }, [equityCurveData]);
 
   // Largest withdrawal that keeps the balance >= 0 from the chosen day onward. A back-dated withdrawal
-  // also lowers every later point on the curve, so those count too.
-  const getWithdrawLimit = (day: string): number => {
+  // also lowers every later point on the curve, so those count too. When editing an entry, pass its id so
+  // the entry being replaced is not counted against itself.
+  const getWithdrawLimit = (day: string, excludeId?: string): number => {
+    const curve = excludeId
+      ? generateEquityCurve(trades, startingBalance, capitalTransactions.filter((t) => t.id !== excludeId))
+      : equityCurveData;
     const today = localDateString();
     const effectiveTs = day >= today ? Date.now() : new Date(`${day}T00:00:00`).getTime();
     let before = startingBalance;
     let lowestAfter = Infinity;
-    equityCurveData.forEach((p) => {
+    curve.forEach((p) => {
       if (p.ts < effectiveTs) before = p.equity;
       else lowestAfter = Math.min(lowestAfter, p.equity);
     });
@@ -472,29 +476,30 @@ export default function App() {
   const [dismissedLimitDay, setDismissedLimitDay] = useState<string | null>(null);
 
   // Capital adjustments (paper deposits and withdrawals).
-  // A transaction is only added to / removed from the ledger. startingBalance is left alone, so the
-  // curve, balance and returns all follow from the ledger and deleting an entry undoes it completely.
+  // A transaction is only added to / edited in / removed from the ledger. startingBalance is left alone, so
+  // the curve, balance and returns all follow from the ledger and deleting an entry undoes it completely.
   // startingBalance is saved alongside the ledger so the two are always stored as a consistent pair.
-  const handleApplyCapitalAdjustment = async (transaction: CapitalTransaction) => {
-    const updatedTxs = [transaction, ...capitalTransactions];
-    setCapitalTransactions(updatedTxs);
-
+  // Every change is checked first and returns an error message instead of applying a change that would
+  // leave the balance below zero (e.g. deleting the deposit a later withdrawal was paid from).
+  const commitCapitalTransactions = (nextTxs: CapitalTransaction[]): string | null => {
+    const error = validateCapitalChange(trades, startingBalance, capitalTransactions, nextTxs);
+    if (error) return error;
+    setCapitalTransactions(nextTxs);
     const targetUserId = user?.id || 'default_guest';
-    await saveUserSettings(targetUserId, {
-      startingBalance,
-      capitalTransactions: updatedTxs,
-    });
+    saveUserSettings(targetUserId, { startingBalance, capitalTransactions: nextTxs }).catch((e) =>
+      console.error('Error saving capital ledger:', e)
+    );
+    return null;
   };
 
-  const handleDeleteCapitalTransaction = async (txId: string) => {
-    const updatedTxs = capitalTransactions.filter((t) => t.id !== txId);
-    setCapitalTransactions(updatedTxs);
-    const targetUserId = user?.id || 'default_guest';
-    await saveUserSettings(targetUserId, {
-      startingBalance,
-      capitalTransactions: updatedTxs,
-    });
-  };
+  const handleApplyCapitalAdjustment = (transaction: CapitalTransaction) =>
+    commitCapitalTransactions([transaction, ...capitalTransactions]);
+
+  const handleEditCapitalTransaction = (updated: CapitalTransaction) =>
+    commitCapitalTransactions(capitalTransactions.map((t) => (t.id === updated.id ? updated : t)));
+
+  const handleDeleteCapitalTransaction = (txId: string) =>
+    commitCapitalTransactions(capitalTransactions.filter((t) => t.id !== txId));
 
   // Trade management handlers
   const flashTrade = (id: string) => {
@@ -900,6 +905,7 @@ export default function App() {
         currentBalance={accountBalance}
         onApplyAdjustment={handleApplyCapitalAdjustment}
         transactions={capitalTransactions}
+        onEditTransaction={handleEditCapitalTransaction}
         onDeleteTransaction={handleDeleteCapitalTransaction}
         balanceAfterTransaction={balanceAfterTransaction}
         getWithdrawLimit={getWithdrawLimit}

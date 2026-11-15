@@ -19,6 +19,35 @@ export function classifyOutcome(netPnl: number): 'win' | 'loss' | 'breakeven' {
   return 'breakeven';
 }
 
+/**
+ * When a closed trade's P&L actually reached the account: its exit, falling back to its entry.
+ *
+ * Ordering by entry time is wrong as soon as trades overlap or a deposit/withdrawal happens while a trade
+ * is open: a trade entered Monday and closed Wednesday has not moved the balance on Tuesday.
+ * With an exit date but no exit time, a same-day exit keeps the entry time and a later exit counts from
+ * the start of its day.
+ */
+export function tradeRealizedTime(t: Pick<Trade, 'date' | 'time' | 'exitDate' | 'exitTime'>): number {
+  let day = t.date;
+  let time = t.time || '00:00';
+  if (t.exitDate) {
+    day = t.exitDate;
+    time = t.exitTime || (t.exitDate === t.date ? t.time || '00:00' : '00:00');
+  }
+  const ms = new Date(`${day}T${time}`).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function tradeEntryTime(t: Pick<Trade, 'date' | 'time'>): number {
+  const ms = new Date(`${t.date}T${t.time || '00:00'}`).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/** Chronological order of realization; trades that close together keep their entry order. */
+export function compareTradesByRealization(a: Trade, b: Trade): number {
+  return tradeRealizedTime(a) - tradeRealizedTime(b) || tradeEntryTime(a) - tradeEntryTime(b);
+}
+
 export function calculateTradeMetrics(params: {
   direction: 'long' | 'short';
   entryPrice: number;
@@ -103,12 +132,9 @@ export function calculateStats(trades: Trade[]): PerformanceStats {
   let bestTrade = -Infinity;
   let worstTrade = Infinity;
 
-  // Sort chronologically for streak and drawdown calculations
-  const sorted = [...closed].sort((a, b) => {
-    const timeA = new Date(`${a.date}T${a.time || '00:00'}`).getTime();
-    const timeB = new Date(`${b.date}T${b.time || '00:00'}`).getTime();
-    return timeA - timeB;
-  });
+  // Sort in the order the P&L was realized (exit time) for streak and drawdown calculations.
+  // The equity curve uses the same order, so the two always agree.
+  const sorted = [...closed].sort(compareTradesByRealization);
 
   let currentStreakCount = 0;
   let currentStreakType: 'win' | 'loss' | 'none' = 'none';
@@ -213,7 +239,7 @@ export function calculateStats(trades: Trade[]): PerformanceStats {
 /**
  * Builds the account equity curve from closed trades and capital transactions.
  *
- * - Trades move equity by their P&L, in the order they were entered (unchanged behaviour).
+ * - Trades move equity by their P&L, in the order they were closed (see tradeRealizedTime).
  * - A deposit/withdrawal is its own point: the curve is untouched before its timestamp, then steps up or
  *   down by the amount, and later trades continue from the new level. If a trade and a cash flow share the
  *   same timestamp, the cash flow is applied first.
@@ -237,9 +263,9 @@ export function generateEquityCurve(
 
   trades
     .filter((t) => t.status === 'closed')
+    .sort(compareTradesByRealization)
     .forEach((trade) => {
-      const ts = new Date(`${trade.date}T${trade.time || '00:00'}`).getTime();
-      events.push({ kind: 'trade', ts: Number.isFinite(ts) ? ts : 0, trade });
+      events.push({ kind: 'trade', ts: tradeRealizedTime(trade), trade });
     });
 
   (transactions || []).forEach((tx) => {
@@ -248,7 +274,7 @@ export function generateEquityCurve(
     events.push({ kind: 'flow', ts: transactionTime(tx), tx, flow });
   });
 
-  // Chronological; Array.sort is stable, so same-time trades keep their original relative order.
+  // Chronological; Array.sort is stable, so same-time trades keep their (entry) order.
   events.sort((a, b) => a.ts - b.ts || (a.kind === b.kind ? 0 : a.kind === 'flow' ? -1 : 1));
 
   const eventDate = (e: CurveEvent) =>
@@ -343,6 +369,33 @@ export function generateEquityCurve(
   });
 
   return points;
+}
+
+/**
+ * Checks a change to the cash-flow ledger (add, edit or delete) before it is applied.
+ *
+ * Returns a message when the change would take the account balance below $0 somewhere it was not already
+ * below, otherwise null. Comparing against the current ledger means a change is never blocked because
+ * trading losses alone already pushed the account under zero - only cash flows are held to account.
+ * This is what stops "delete the deposit that a later withdrawal was paid out of".
+ */
+export function validateCapitalChange(
+  trades: Trade[],
+  startingBalance: number,
+  currentTransactions: CapitalTransaction[],
+  nextTransactions: CapitalTransaction[]
+): string | null {
+  const lowestPoint = (txs: CapitalTransaction[]) => {
+    const curve = generateEquityCurve(trades, startingBalance, txs);
+    return curve.reduce((lowest, p) => (p.equity < lowest.equity ? p : lowest), curve[0]);
+  };
+  const before = lowestPoint(currentTransactions);
+  const after = lowestPoint(nextTransactions);
+  if (after.equity < 0 && after.equity < before.equity - 0.005) {
+    const amount = Math.abs(after.equity).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `This would leave the balance $${amount} below zero on ${after.date}. Reduce or remove a later withdrawal first.`;
+  }
+  return null;
 }
 
 export function calculateDisciplineMetrics(trades: Trade[]): import('../types/trade').DisciplineMetrics {

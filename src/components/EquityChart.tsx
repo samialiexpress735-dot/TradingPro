@@ -11,6 +11,8 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<'equity' | 'pnl'>('equity');
   const [curveMode, setCurveMode] = useState<'actual' | 'disciplined' | 'compare'>('actual');
+  // 'trades': one evenly spaced slot per trade / cash flow (default). 'time': spaced by when each happened.
+  const [xAxis, setXAxis] = useState<'trades' | 'time'>('trades');
 
   // Render the SVG at its real pixel size (1 SVG unit = 1 CSS px) so it fills the card
   // at any width instead of being letterboxed, and text stays legible on phones.
@@ -46,6 +48,10 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
   );
   const hasCashFlows = data.some((d) => d.cashFlow !== undefined);
 
+  // The time axis needs at least two events at different moments (imports without times stack on one instant).
+  const canUseTimeAxis = series.length > 2 && series[series.length - 1].ts > series[1].ts;
+  const useTimeAxis = xAxis === 'time' && canUseTimeAxis;
+
   const {
     minVal,
     maxVal,
@@ -55,6 +61,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
     capitalPathD,
     points,
     baselineY,
+    xTicks,
   } = useMemo(() => {
     if (!series || series.length === 0) {
       return {
@@ -66,6 +73,7 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
         capitalPathD: '',
         points: [],
         baselineY: 0,
+        xTicks: [] as { x: number; label: string }[],
       };
     }
 
@@ -96,7 +104,31 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
     const chartW = width - padding.left - padding.right;
     const chartH = height - padding.top - padding.bottom;
 
-    const scaleX = (i: number) => padding.left + (i / Math.max(1, series.length - 1)) * chartW;
+    // Time axis: the opening point sits a little before the first event, every other point at its timestamp.
+    const firstTs = series.length > 1 ? series[1].ts : 0;
+    const lastTs = series[series.length - 1].ts;
+    const lead = Math.max((lastTs - firstTs) * 0.04, 3_600_000);
+    const domainStart = firstTs - lead;
+    const scaleX = (i: number) =>
+      useTimeAxis
+        ? padding.left + (((i === 0 ? domainStart : series[i].ts) - domainStart) / (lastTs - domainStart)) * chartW
+        : padding.left + (i / Math.max(1, series.length - 1)) * chartW;
+
+    // A handful of date labels along the bottom (time axis only).
+    const xTicks: { x: number; label: string }[] = [];
+    if (useTimeAxis) {
+      const spanDays = (lastTs - firstTs) / 86_400_000;
+      const fmt: Intl.DateTimeFormatOptions =
+        spanDays > 300 ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' };
+      const count = size.w < 520 ? 3 : 5;
+      for (let k = 0; k < count; k++) {
+        const t = firstTs + ((lastTs - firstTs) * k) / (count - 1);
+        xTicks.push({
+          x: padding.left + ((t - domainStart) / (lastTs - domainStart)) * chartW,
+          label: new Date(t).toLocaleDateString('en-US', fmt),
+        });
+      }
+    }
     const scaleY = (v: number) => padding.top + chartH - ((v - min) / (max - min)) * chartH;
     const clampY = (y: number) => Math.max(padding.top, Math.min(padding.top + chartH, y));
 
@@ -173,10 +205,24 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
       capitalPathD: cD,
       points: pts,
       baselineY: baseY,
+      xTicks,
     };
-  }, [series, viewMode, curveMode, size.w, size.h]);
+  }, [series, viewMode, curveMode, useTimeAxis, size.w, size.h]);
 
-  const hitW = Math.max(8, Math.min(30, (size.w - pad.left - pad.right) / Math.max(1, points.length - 1)));
+  // Nearest point to a horizontal position in the chart. Works for any spacing, so it serves both axes.
+  const nearestIndex = (x: number): number | null => {
+    if (points.length === 0) return null;
+    let best = 0;
+    let bestDist = Infinity;
+    points.forEach((pt, i) => {
+      const dist = Math.abs(pt.x - x);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    });
+    return best;
+  };
   const activePoint = hoverIndex !== null && points[hoverIndex] ? points[hoverIndex] : points[points.length - 1];
 
   // Trading result only: balance minus the capital that was actually in the account. A deposit is not
@@ -304,6 +350,37 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
               P&amp;L
             </button>
           </div>
+
+          {/* X axis: even spacing per trade, or true time */}
+          <div
+            className="flex items-center gap-1 bg-canvas p-1 rounded-xl border border-line text-xs font-medium"
+            role="group"
+            aria-label="Chart x-axis"
+          >
+            <button
+              onClick={() => setXAxis('trades')}
+              className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                !useTimeAxis ? 'bg-brand-solid text-white shadow-xs font-semibold' : 'text-muted hover:text-ink'
+              }`}
+              title="One evenly spaced point per trade or cash flow"
+            >
+              Trades
+            </button>
+            <button
+              onClick={() => setXAxis('time')}
+              disabled={!canUseTimeAxis}
+              className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                useTimeAxis ? 'bg-brand-solid text-white shadow-xs font-semibold' : 'text-muted hover:text-ink'
+              }`}
+              title={
+                canUseTimeAxis
+                  ? 'Space points by when they happened, so gaps in time show as gaps on the chart'
+                  : 'Needs trades or cash flows at different times'
+              }
+            >
+              Time
+            </button>
+          </div>
         </div>
       </div>
 
@@ -337,14 +414,10 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
           className="absolute inset-0 block max-w-full overflow-visible touch-pan-y"
           onMouseLeave={() => setHoverIndex(null)}
           onTouchMove={(e) => {
-            if (!points || points.length === 0) return;
-            const rect = e.currentTarget.getBoundingClientRect();
             const touch = e.touches[0];
             if (!touch) return;
-            const clientX = touch.clientX - rect.left;
-            const ratio = Math.max(0, Math.min(1, clientX / rect.width));
-            const idx = Math.round(ratio * (points.length - 1));
-            setHoverIndex(idx);
+            const rect = e.currentTarget.getBoundingClientRect();
+            setHoverIndex(nearestIndex(touch.clientX - rect.left));
           }}
           onTouchEnd={() => {}}
         >
@@ -425,18 +498,24 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
             />
           )}
 
-          {/* Interactive invisible hover columns & points */}
+          {/* One invisible layer picks the nearest point under the pointer */}
+          <rect
+            x={pad.left}
+            y={pad.top}
+            width={Math.max(0, size.w - pad.left - pad.right)}
+            height={Math.max(0, size.h - pad.top - pad.bottom)}
+            fill="transparent"
+            className="cursor-pointer"
+            data-testid="chart-hover-layer"
+            onMouseMove={(e) => {
+              const svg = e.currentTarget.ownerSVGElement;
+              if (!svg) return;
+              setHoverIndex(nearestIndex(e.clientX - svg.getBoundingClientRect().left));
+            }}
+          />
+
           {points.map((pt, i) => (
             <g key={i}>
-              <rect
-                x={pt.x - hitW / 2}
-                y={pad.top}
-                width={hitW}
-                height={size.h - pad.top - pad.bottom}
-                fill="transparent"
-                className="cursor-pointer"
-                onMouseEnter={() => setHoverIndex(i)}
-              />
               {/* Highlight circle on hover or at last point */}
               {(hoverIndex === i || (hoverIndex === null && i === points.length - 1)) && (
                 <>
@@ -457,6 +536,21 @@ export const EquityChart: React.FC<EquityChartProps> = ({ data, startingBalance 
                 </>
               )}
             </g>
+          ))}
+
+          {/* Date labels (time axis) */}
+          {xTicks.map((tick, i) => (
+            <text
+              key={`xt-${i}`}
+              x={tick.x}
+              y={size.h - 8}
+              fill="var(--faint)"
+              fontSize="10"
+              textAnchor="middle"
+              fontFamily="Geist Mono, ui-monospace, monospace"
+            >
+              {tick.label}
+            </text>
           ))}
 
           {/* Deposit / withdrawal markers sit on top of the hover columns so their tooltip shows */}

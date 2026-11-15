@@ -13,24 +13,48 @@ import {
   TrendingUp,
   FileText,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import { CapitalTransaction } from '../types/trade';
 import { localDateString } from '../utils/dateHelpers';
-import { transactionTime } from '../utils/capitalLedger';
+import { transactionTime, signedFlow } from '../utils/capitalLedger';
 import confetti from 'canvas-confetti';
+
+const DEPOSIT_CATEGORIES: [string, string][] = [
+  ['Simulated Account Top-Up', 'Simulated Account Top-Up'],
+  ['New Capital Injection', 'New Capital Injection'],
+  ['Prop Firm Account Reset', 'Prop Firm Challenge Reset'],
+  ['Challenge Size Upgrade', 'Challenge Size Upgrade'],
+  ['Personal Savings Deposit', 'Personal Savings Deposit'],
+];
+const WITHDRAW_CATEGORIES: [string, string][] = [
+  ['Profit Taking / Simulated Payout', 'Profit Taking / Simulated Payout'],
+  ['Prop Firm Profit Split', 'Prop Firm Profit Split (80/20)'],
+  ['Risk Reduction Drawdown', 'Risk Reduction / Capital Preservation'],
+  ['Personal Expense Withdrawal', 'Simulated Expense Withdrawal'],
+];
 
 interface DepositWithdrawModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentBalance: number;
-  /** Adds the entry to the ledger. The equity curve steps by its amount on its date. */
-  onApplyAdjustment: (transaction: CapitalTransaction) => void;
+  /**
+   * Adds the entry to the ledger. The equity curve steps by its amount on its date.
+   * Return an error message to reject the change (the modal shows it and stays open).
+   */
+  onApplyAdjustment: (transaction: CapitalTransaction) => string | null | void;
+  /** Replaces the entry with the same id. Return an error message to reject the change. */
+  onEditTransaction?: (transaction: CapitalTransaction) => string | null | void;
   transactions: CapitalTransaction[];
-  onDeleteTransaction?: (transactionId: string) => void;
+  /** Removes the entry and its effect. Return an error message to reject the change. */
+  onDeleteTransaction?: (transactionId: string) => string | null | void;
   /** Live account balance right after each ledger entry (read off the equity curve). */
   balanceAfterTransaction?: Record<string, number>;
-  /** Largest withdrawal that keeps the balance at or above zero from the given day (YYYY-MM-DD) onward. */
-  getWithdrawLimit?: (day: string) => number;
+  /**
+   * Largest withdrawal that keeps the balance at or above zero from the given day (YYYY-MM-DD) onward.
+   * `excludeId` leaves one entry out of the calculation (the entry being edited).
+   */
+  getWithdrawLimit?: (day: string, excludeId?: string) => number;
 }
 
 export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
@@ -38,6 +62,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   onClose,
   currentBalance,
   onApplyAdjustment,
+  onEditTransaction,
   transactions = [],
   onDeleteTransaction,
   balanceAfterTransaction,
@@ -49,8 +74,12 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   const [customMemo, setCustomMemo] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dateStr, setDateStr] = useState<string>(() => localDateString());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const editingTx = editingId ? transactions.find((t) => t.id === editingId) : undefined;
 
   const today = localDateString();
   const parsedAmount = Math.abs(parseFloat(amountStr) || 0);
@@ -59,15 +88,17 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   // The most that can be withdrawn on the chosen day without the balance going negative at any later point.
   const withdrawLimit = isValidDate
     ? getWithdrawLimit
-      ? getWithdrawLimit(dateStr)
+      ? getWithdrawLimit(dateStr, editingTx?.id)
       : currentBalance
     : currentBalance;
+  // While editing, the preview starts from the balance without the entry being replaced.
+  const baseBalance = editingTx ? Number((currentBalance - signedFlow(editingTx)).toFixed(2)) : currentBalance;
 
   const calculateNewBalance = (): number => {
     if (activeTab === 'deposit') {
-      return Number((currentBalance + parsedAmount).toFixed(2));
+      return Number((baseBalance + parsedAmount).toFixed(2));
     }
-    return Number((currentBalance - parsedAmount).toFixed(2));
+    return Number((baseBalance - parsedAmount).toFixed(2));
   };
 
   const newBalance = calculateNewBalance();
@@ -75,6 +106,49 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
 
   const depositPresets = [500, 1000, 2500, 5000, 10000, 25000];
   const withdrawPresets = [500, 1000, 2500, 5000, 10000];
+
+  const resetForm = () => {
+    setEditingId(null);
+    setAmountStr('5000');
+    setCustomMemo('');
+    setMemoCategory(DEPOSIT_CATEGORIES[0][0]);
+    setDateStr(localDateString());
+    setErrorMsg(null);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    setLedgerError(null);
+    onClose();
+  };
+
+  const startEdit = (tx: CapitalTransaction) => {
+    const categories = tx.type === 'deposit' ? DEPOSIT_CATEGORIES : WITHDRAW_CATEGORIES;
+    const isCategory = categories.some(([value]) => value === tx.note);
+    setEditingId(tx.id);
+    setActiveTab(tx.type === 'deposit' ? 'deposit' : 'withdraw');
+    setAmountStr(String(tx.amount));
+    setDateStr(localDateString(new Date(tx.date)));
+    setMemoCategory(isCategory && tx.note ? tx.note : categories[0][0]);
+    setCustomMemo(isCategory ? '' : tx.note || '');
+    setErrorMsg(null);
+    setLedgerError(null);
+  };
+
+  const cancelEdit = () => {
+    resetForm();
+    setActiveTab('history');
+  };
+
+  const handleDelete = (txId: string) => {
+    setLedgerError(null);
+    const error = onDeleteTransaction?.(txId);
+    if (error) {
+      setLedgerError(error);
+      return;
+    }
+    if (txId === editingId) resetForm();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +175,32 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
 
     // Today: stamp the real time so it sorts correctly against today's trades.
     // An earlier day: start of that day, so every trade from that day on follows the cash flow.
-    const occurredAt = isBackdated ? new Date(`${dateStr}T00:00:00`) : new Date();
+    // Editing without changing the day keeps the original timestamp, so its place among that day's trades holds.
+    const keepsOriginalTime = !!editingTx && localDateString(new Date(editingTx.date)) === dateStr;
+    const occurredAt = keepsOriginalTime
+      ? new Date(editingTx!.date)
+      : isBackdated
+        ? new Date(`${dateStr}T00:00:00`)
+        : new Date();
+
+    if (editingTx) {
+      const updated: CapitalTransaction = {
+        ...editingTx,
+        date: occurredAt.toISOString(),
+        type: activeTab === 'deposit' ? 'deposit' : 'withdrawal',
+        amount: parsedAmount,
+        note: customMemo.trim() || memoCategory,
+        ledger: true,
+      };
+      const error = onEditTransaction?.(updated);
+      if (error) {
+        setErrorMsg(error);
+        return;
+      }
+      resetForm();
+      setActiveTab('history');
+      return;
+    }
 
     const transaction: CapitalTransaction = {
       id: `cap_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
@@ -114,7 +213,11 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
       ledger: true,
     };
 
-    onApplyAdjustment(transaction);
+    const addError = onApplyAdjustment(transaction);
+    if (addError) {
+      setErrorMsg(addError);
+      return;
+    }
     setDateStr(localDateString());
 
     // Trigger subtle celebratory confetti on deposit
@@ -129,7 +232,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
       } catch {}
     }
 
-    onClose();
+    handleClose();
   };
 
   return (
@@ -157,7 +260,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 rounded-xl text-faint hover:text-ink hover:bg-sunken flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -192,7 +295,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
               onClick={() => {
                 setActiveTab('deposit');
                 setErrorMsg(null);
-                setMemoCategory('Simulated Account Top-Up');
+                setMemoCategory(DEPOSIT_CATEGORIES[0][0]);
               }}
               className={`py-1.5 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'deposit'
@@ -209,7 +312,7 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
               onClick={() => {
                 setActiveTab('withdraw');
                 setErrorMsg(null);
-                setMemoCategory('Profit Taking / Simulated Payout');
+                setMemoCategory(WITHDRAW_CATEGORIES[0][0]);
               }}
               className={`py-1.5 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'withdraw'
@@ -245,6 +348,13 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                 <span className="font-semibold">Simulated Capital Adjustments</span>
                 <span className="font-mono text-[11px]">{transactions.length} total entries</span>
               </div>
+
+              {ledgerError && (
+                <div className="p-2.5 rounded-lg bg-loss-bg border border-loss-line text-xs text-loss flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-loss shrink-0" />
+                  <span>{ledgerError}</span>
+                </div>
+              )}
 
               {transactions.length === 0 ? (
                 <div className="text-center py-10 bg-surface border border-line rounded-xl p-6 space-y-2">
@@ -300,9 +410,20 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                           </div>
                         </div>
 
+                        {onEditTransaction && (
+                          <button
+                            onClick={() => startEdit(tx)}
+                            className="p-1 text-faint hover:text-brand transition cursor-pointer"
+                            title="Edit amount, date or note"
+                            aria-label="Edit transaction"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
                         {onDeleteTransaction && (
                           <button
-                            onClick={() => onDeleteTransaction(tx.id)}
+                            onClick={() => handleDelete(tx.id)}
                             className="p-1 text-faint hover:text-rose-600 transition cursor-pointer"
                             title="Remove transaction and undo its effect on the balance and chart"
                           >
@@ -318,6 +439,24 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
           ) : (
             /* Deposit or Withdraw Form */
             <form onSubmit={handleSubmit} className="space-y-4">
+              {editingTx && (
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-sunken border border-line-brand text-xs">
+                  <span className="text-ink-soft flex items-center gap-1.5 min-w-0">
+                    <Pencil className="w-3.5 h-3.5 text-brand shrink-0" />
+                    <span className="truncate">
+                      Editing {editingTx.type} from {new Date(editingTx.date).toLocaleDateString()}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={cancelEdit}
+                    className="font-bold text-brand hover:underline cursor-pointer shrink-0"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
               {/* Amount Input */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-ink-soft flex items-center justify-between">
@@ -397,22 +536,11 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                   onChange={(e) => setMemoCategory(e.target.value)}
                   className="w-full p-2.5 rounded-xl bg-surface border border-line-brand focus:border-brand text-xs font-medium text-ink outline-hidden"
                 >
-                  {activeTab === 'deposit' ? (
-                    <>
-                      <option value="Simulated Account Top-Up">Simulated Account Top-Up</option>
-                      <option value="New Capital Injection">New Capital Injection</option>
-                      <option value="Prop Firm Account Reset">Prop Firm Challenge Reset</option>
-                      <option value="Challenge Size Upgrade">Challenge Size Upgrade</option>
-                      <option value="Personal Savings Deposit">Personal Savings Deposit</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="Profit Taking / Simulated Payout">Profit Taking / Simulated Payout</option>
-                      <option value="Prop Firm Profit Split">Prop Firm Profit Split (80/20)</option>
-                      <option value="Risk Reduction Drawdown">Risk Reduction / Capital Preservation</option>
-                      <option value="Personal Expense Withdrawal">Simulated Expense Withdrawal</option>
-                    </>
-                  )}
+                  {(activeTab === 'deposit' ? DEPOSIT_CATEGORIES : WITHDRAW_CATEGORIES).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -437,9 +565,9 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                   Capital Balance Projection
                 </span>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">Current Balance:</span>
+                  <span className="text-muted">{editingTx ? 'Balance without this entry:' : 'Current Balance:'}</span>
                   <span className="font-mono font-medium text-ink">
-                    ${currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    ${baseBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
@@ -482,12 +610,12 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
                 {activeTab === 'deposit' ? (
                   <>
                     <ArrowDownLeft className="w-4 h-4" />
-                    <span>Confirm Simulated Deposit (+${parsedAmount.toLocaleString()})</span>
+                    <span>{editingTx ? 'Save Changes' : 'Confirm Simulated Deposit'} (+${parsedAmount.toLocaleString()})</span>
                   </>
                 ) : (
                   <>
                     <ArrowUpRight className="w-4 h-4" />
-                    <span>Confirm Simulated Withdrawal (-${parsedAmount.toLocaleString()})</span>
+                    <span>{editingTx ? 'Save Changes' : 'Confirm Simulated Withdrawal'} (-${parsedAmount.toLocaleString()})</span>
                   </>
                 )}
               </button>

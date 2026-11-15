@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { generateEquityCurve, calculateStats } from '../src/utils/calculations';
+import { generateEquityCurve, calculateStats, tradeRealizedTime, validateCapitalChange } from '../src/utils/calculations';
 import { migrateLegacyCapital, netCashFlow } from '../src/utils/capitalLedger';
 import type { Trade, CapitalTransaction } from '../src/types/trade';
 
@@ -173,4 +173,70 @@ test('legacy migration keeps today\'s balance but recovers the real starting cap
   // mixed: only unflagged entries are migrated
   const mixed = migrateLegacyCapital(25000, [...m.transactions, tx('c', at('2026-01-07'), 'deposit', 100)]);
   assert.equal(mixed.migrated, false);
+});
+
+// ------------------------------------------------------------------ ordering by exit time
+function longTrade(date: string, exitDate: string, netPnl: number, time = '09:00', exitTime = '16:00'): Trade {
+  return { ...trade(date, netPnl, time), exitDate, exitTime } as Trade;
+}
+
+test('a trade moves the balance when it CLOSES, not when it was entered', () => {
+  // entered Mon, closed Wed; a deposit on Tue happens while the trade is still open
+  const c = generateEquityCurve(
+    [longTrade('2026-03-02', '2026-03-04', 500)],
+    10000,
+    [tx('d1', at('2026-03-03'), 'deposit', 2000)]
+  );
+  assert.deepEqual(c.map((p) => p.equity), [10000, 12000, 12500]);
+  assert.equal(c[1].cashFlow, 2000); // deposit first, trade P&L after it
+  assert.equal(c[2].pnl, 500);
+});
+
+test('overlapping trades are ordered by exit, so drawdown follows the real sequence', () => {
+  const a = longTrade('2026-03-02', '2026-03-10', -900); // opened first, closed last
+  const b = longTrade('2026-03-03', '2026-03-04', 1000);
+  const c = generateEquityCurve([a, b], 10000);
+  assert.deepEqual(c.map((p) => p.equity), [10000, 11000, 10100]);
+  assert.deepEqual(c.map((p) => p.drawdown), [0, 0, 900]);
+  // stats and curve agree on the same order
+  assert.equal(calculateStats([a, b]).maxDrawdown, 900);
+});
+
+test('exit date without an exit time: same-day keeps entry time, later day counts from its start', () => {
+  const sameDay = { ...trade('2026-03-02', 10, '14:30'), exitDate: '2026-03-02' } as Trade;
+  const later = { ...trade('2026-03-02', 10, '14:30'), exitDate: '2026-03-05' } as Trade;
+  assert.equal(tradeRealizedTime(sameDay), new Date('2026-03-02T14:30').getTime());
+  assert.equal(tradeRealizedTime(later), new Date('2026-03-05T00:00').getTime());
+  const noExit = trade('2026-03-02', 10, '14:30');
+  assert.equal(tradeRealizedTime(noExit), new Date('2026-03-02T14:30').getTime());
+});
+
+// ------------------------------------------------------------------ ledger change validation
+test('cannot delete a deposit that a later withdrawal was paid out of', () => {
+  const trades: Trade[] = [];
+  const dep = tx('d1', at('2026-04-01'), 'deposit', 5000);
+  const wd = tx('w1', at('2026-04-10'), 'withdrawal', 4000);
+  const current = [dep, wd];
+  const err = validateCapitalChange(trades, 1000, current, [wd]); // 1000 - 4000 < 0
+  assert.ok(err && err.includes('below zero') && err.includes('2026-04-10'), String(err));
+  // removing the withdrawal first is fine, and then so is removing the deposit
+  assert.equal(validateCapitalChange(trades, 1000, current, [dep]), null);
+  assert.equal(validateCapitalChange(trades, 1000, [dep], []), null);
+});
+
+test('cannot shrink or move a deposit past a withdrawal that needs it', () => {
+  const dep = tx('d1', at('2026-04-01'), 'deposit', 5000);
+  const wd = tx('w1', at('2026-04-10'), 'withdrawal', 4000);
+  assert.ok(validateCapitalChange([], 1000, [dep, wd], [{ ...dep, amount: 2000 }, wd])); // 1000+2000-4000 < 0
+  assert.ok(validateCapitalChange([], 1000, [dep, wd], [{ ...dep, date: at('2026-04-20') }, wd])); // now after the payout
+  assert.equal(validateCapitalChange([], 1000, [dep, wd], [{ ...dep, amount: 3000 }, wd]), null); // 1000+3000-4000 = 0
+});
+
+test('a change is not blocked just because trading losses already took the account below zero', () => {
+  const trades = [trade('2026-04-02', -2000)];
+  const current: CapitalTransaction[] = [];
+  // account is already at -1000 from trading alone; a small deposit only improves things
+  assert.equal(validateCapitalChange(trades, 1000, current, [tx('d1', at('2026-04-05'), 'deposit', 100)]), null);
+  // but a withdrawal that makes it worse is blocked
+  assert.ok(validateCapitalChange(trades, 1000, current, [tx('w1', at('2026-04-05'), 'withdrawal', 100)]));
 });

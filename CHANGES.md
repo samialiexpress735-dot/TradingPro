@@ -25,6 +25,20 @@ Changed:  src/utils/calculations.ts (generateEquityCurve), src/types/trade.ts, s
           src/components/DepositWithdrawModal.tsx, src/components/Dashboard.tsx (monthly % target uses capital incl. deposits)
 No database or API changes.
 
+## Follow-ups to the cash-flow work
+- Edit a transaction: pencil on each ledger row loads it into the form; saving replaces it in place. Editing without
+  changing the day keeps its original timestamp, so its place among that day's trades holds.
+- One guard for every ledger change (add / edit / delete): a change that would leave the balance below $0 is rejected with
+  a message, e.g. deleting the deposit a later withdrawal was paid from. Losses from trading alone never block a change.
+- Trades are ordered by when they CLOSED (exit date/time), in both the equity curve and calculateStats (drawdown, streaks),
+  so a deposit made while a trade is open lands on the correct side of it. Before, ordering used entry time.
+  Note: this can change max drawdown and streaks for accounts with overlapping trades - the new numbers are the correct ones.
+- Chart: Trades / Time toggle. Trades (default) = one evenly spaced slot per trade or cash flow. Time = spaced by when each
+  happened, with date labels, so gaps show as gaps. Time is disabled when all points share one instant (CSV imports with
+  no times). Hover now finds the nearest point to the cursor instead of fixed-width columns.
+Changed:  src/utils/calculations.ts (tradeRealizedTime, validateCapitalChange), src/App.tsx, src/components/EquityChart.tsx,
+          src/components/DepositWithdrawModal.tsx, tests/equityCurve.test.ts
+
 ## Fix: "The news API is not available on this deployment"
 New:      api/news/feed.ts   (Vercel serverless function for GET /api/news/feed)
 Changed:  server.ts          (now reuses api/news/feed.ts instead of its own copy)
