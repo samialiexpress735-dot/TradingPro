@@ -2,6 +2,14 @@
 
 TradePulse is a high-performance trading journal, risk management, and execution analytics platform built with **React 19**, **TypeScript**, **Tailwind CSS**, and **Supabase**.
 
+## How we work on this project
+
+1. **Research first.** Find all TradeZella features and layouts before coding (`docs/FEATURES.md`).
+2. **Blueprint.** Work from `docs/BLUEPRINT.md`: small steps with colors, layouts and sections defined up front.
+3. **Mark progress.** When a step is completely finished, mark it done in the blueprint.
+4. **Delivery format.** Each delivery is a `.zip` containing only the edited files, in their original folder paths. Unzip over the repo root.
+5. **Rules live here.** These rules are kept in this README.
+
 ## Key Features
 
 - **Pristine Journaling**: Clean, empty production state ready for your live executions across Stocks, Crypto, Forex, Futures, and Options.

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trade } from '../types/trade';
 import { parseBrokerCsv, getSampleCsv, ColumnMapping, ParsedCsvResult, SampleBroker } from '../utils/csvParsers';
-import { readCsvFile } from '../utils/csvCore';
+import { readCsvFileWithName } from '../utils/csvCore';
 import { buildDuplicateChecker } from '../utils/tradeDedupe';
 import { formatPrice, formatPnL } from '../utils/formatters';
 import type { BinanceTimezone } from '../utils/binanceCsv';
@@ -81,8 +81,8 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
 
   const parseResult: ParsedCsvResult | null = useMemo(() => {
     if (!csvContent.trim()) return null;
-    return parseBrokerCsv(csvContent, existingTrades, customMapping, { binanceTimezone: binanceTz });
-  }, [csvContent, existingTrades, customMapping, binanceTz]);
+    return parseBrokerCsv(csvContent, existingTrades, customMapping, { binanceTimezone: binanceTz, fileName });
+  }, [csvContent, existingTrades, customMapping, binanceTz, fileName]);
 
   const dupFlags = useMemo(() => {
     if (!parseResult) return [] as boolean[];
@@ -114,7 +114,8 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
   const handleFile = async (file: File | undefined | null) => {
     if (!file) return;
     try {
-      loadText(await readCsvFile(file), file.name);
+      const { text, name } = await readCsvFileWithName(file);
+      loadText(text, name);
     } catch (err) {
       setCsvContent('');
       setLoadError(err instanceof Error ? err.message : 'Could not read that file.');
@@ -178,7 +179,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,.txt,.tsv,text/csv"
+                  accept=".csv,.txt,.tsv,.zip,text/csv,application/zip"
                   onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = ''; }}
                   className="hidden"
                 />
@@ -275,7 +276,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-muted font-semibold">Binance times are UTC. Show them as:</span>
+                    <span className="text-muted font-semibold">Times are converted from the export's time zone. Show them as:</span>
                     <div className="inline-flex rounded-lg border border-line-strong overflow-hidden" role="group" aria-label="Timezone">
                       {([['local', `My time (${localTzName()})`], ['utc', 'UTC']] as [BinanceTimezone, string][]).map(([v, label]) => (
                         <button

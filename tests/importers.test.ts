@@ -250,3 +250,51 @@ test('duplicate checker: relative tolerance (sub-cent coins are not all "duplica
   assert.equal(isDup(mk({ id: 'b', entryPrice: 0.00001 })), true);
   assert.equal(isDup(mk({ id: 'a', entryPrice: 5 })), true); // same id
 });
+
+// ------------------------------------------------------------------------------------------ newer Binance futures export ("Time" column + zip)
+import { detectFileUtcOffset } from '../src/utils/csvParsers';
+import { readCsvFileWithName } from '../src/utils/csvCore';
+import { zipSync, strToU8 } from 'fflate';
+
+test('detectFileUtcOffset reads the zone Binance puts in the file name', () => {
+  assert.equal(detectFileUtcOffset('Binance-Futures-Trade-History-202612202322(UTC+3)-part1-of1.csv'), 3);
+  assert.equal(detectFileUtcOffset('export(UTC-5).csv'), -5);
+  assert.equal(detectFileUtcOffset('export(UTC+5:30).csv'), 5.5);
+  assert.equal(detectFileUtcOffset('trades.csv'), null);
+});
+
+test('Binance futures export with a plain "Time" column is recognized, paired, and shifted to UTC using the file name', () => {
+  const r = parseBrokerCsv(fx('futures_time_column.csv'), [], undefined, { binanceTimezone: 'utc', fileName: 'x(UTC+3)-part1-of1.csv' });
+  assert.equal(r.detectedPlatform, 'binance'); assert.equal(r.error, undefined); assert.equal(r.trades.length, 2);
+  const a = r.trades.find((t) => t.symbol === 'AAAUSDT.P')!;
+  assert.equal(a.time, '07:00'); // 10:00 at UTC+3 = 07:00 UTC
+  near(a.grossPnl, 160); near(a.netPnl, 158.92); assert.equal(a.direction, 'long');
+  const b = r.trades.find((t) => t.symbol === 'BBBUSDT.P')!;
+  assert.equal(b.direction, 'short'); near(b.netPnl, -201.1);
+  assert.equal(r.warnings.length, 0);
+});
+
+test('plain "Time" column without a zone in the file name assumes UTC and says so', () => {
+  const r = parseBrokerCsv(fx('futures_time_column.csv'), [], undefined, { binanceTimezone: 'utc', fileName: 'trades.csv' });
+  assert.equal(r.trades.find((t) => t.symbol === 'AAAUSDT.P')!.time, '10:00');
+  assert.ok(r.warnings.some((w) => /assumed to be UTC/.test(w)));
+});
+
+test('re-importing the same Binance file flags every trade as a duplicate', () => {
+  const first = parseBrokerCsv(fx('futures_time_column.csv'), [], undefined, { binanceTimezone: 'utc', fileName: 'x(UTC+3).csv' });
+  const again = parseBrokerCsv(fx('futures_time_column.csv'), first.trades, undefined, { binanceTimezone: 'utc', fileName: 'x(UTC+3).csv' });
+  assert.equal(again.duplicatesCount, again.trades.length);
+});
+
+test('a .zip upload is unpacked and the inner file name (with its time zone) is returned', async () => {
+  const zip = zipSync({ 'Binance-Futures-Trade-History-1(UTC+3)-part1-of1.csv': strToU8(fx('futures_time_column.csv')) });
+  const f = new File([zip as BlobPart], 'Binance_export_UTC_3_.zip');
+  const { text, name } = await readCsvFileWithName(f);
+  assert.equal(name, 'Binance-Futures-Trade-History-1(UTC+3)-part1-of1.csv');
+  assert.equal(parseBrokerCsv(text, [], undefined, { binanceTimezone: 'utc', fileName: name }).trades.length, 2);
+});
+
+test('a zip with no csv inside is still rejected like an Excel workbook', async () => {
+  const zip = zipSync({ '[Content_Types].xml': strToU8('<x/>') });
+  await assert.rejects(() => readCsvFileWithName(new File([zip as BlobPart], 'book.xlsx')), CsvFileError);
+});

@@ -1,6 +1,7 @@
 /**
  * Low-level CSV helpers shared by every importer.
  */
+import { unzipSync } from 'fflate';
 
 /** Thrown for files we can positively identify as unsupported (e.g. .xlsx). The message is user-facing. */
 export class CsvFileError extends Error {}
@@ -18,10 +19,33 @@ export function decodeCsvBytes(buf: ArrayBuffer): string {
   return stripBom(new TextDecoder('utf-8').decode(bytes));
 }
 
-/** Read an uploaded File as CSV text (encoding aware). */
-export async function readCsvFile(file: File): Promise<string> {
+const isZip = (b: Uint8Array) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+
+/**
+ * Read an uploaded File as CSV text (encoding aware). Binance delivers its exports as .zip: the first .csv inside is used.
+ * Returns the text plus the real file name (the name inside the zip, which carries Binance's time zone, e.g. "(UTC+3)").
+ */
+export async function readCsvFileWithName(file: File): Promise<{ text: string; name: string }> {
   const buf = await file.arrayBuffer();
-  return decodeCsvBytes(buf);
+  const bytes = new Uint8Array(buf);
+  if (isZip(bytes)) {
+    let entries: Record<string, Uint8Array> = {};
+    try {
+      entries = unzipSync(bytes, { filter: (f) => /\.(csv|txt|tsv)$/i.test(f.name) && !f.name.startsWith('__MACOSX') });
+    } catch {
+      /* not a readable zip: fall through to the Excel message below */
+    }
+    const names = Object.keys(entries);
+    if (names.length > 0) {
+      const first = names[0];
+      return { text: stripBom(new TextDecoder('utf-8').decode(entries[first])), name: first.split('/').pop() || first };
+    }
+  }
+  return { text: decodeCsvBytes(buf), name: file.name };
+}
+
+export async function readCsvFile(file: File): Promise<string> {
+  return (await readCsvFileWithName(file)).text;
 }
 
 export function stripBom(text: string): string {

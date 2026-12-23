@@ -2,6 +2,22 @@
 
 Unzip over the repo root (same folder structure).
 
+## Fix: Binance CSV import (and support for Binance's newer Futures export)
+Before: `CsvImportModal` and the tests expected an importer API that `csvParsers.ts` did not have (19 type errors, 1 failing
+        test file), so Binance files were not routed to the Binance engine.
+Now:    `parseBrokerCsv(text, existing, mapping?, { binanceTimezone, fileName })` detects Binance exports and returns
+        `binance`, `formatLabel` and `error`; ThinkorSwim executions and TradingView entry/exit rows are paired; unreadable rows are
+        skipped with a warning instead of being filled with invented values; `inferAssetClass` and `normalizeDate` are stricter
+        (an unreadable date is "" instead of today).
+New:    Binance Futures exports with a plain `Time` column are recognized. The time zone is read from the file name, e.g. `(UTC+3)`;
+        without it times are assumed UTC and a warning says so.
+New:    `.zip` uploads (as Binance delivers them) are unpacked in the browser (`fflate`).
+Changed: src/utils/csvParsers.ts, src/utils/binanceCsv.ts, src/utils/csvCore.ts, src/components/CsvImportModal.tsx, package.json,
+         tests/importers.test.ts, tests/fixtures/futures_time_column.csv
+Run `npm install --legacy-peer-deps` (the original dependency set has a peer conflict under npm).
+Checked with a real export: 465 fills -> 210 trades, net -$2.49, win rate 51.4%. `npm test`: 52 passing. `npx tsc --noEmit`: clean.
+
+
 ## Deposits & withdrawals are now cash flows, not performance
 Before: a deposit rewrote startingBalance, so the whole curve shifted, past returns changed, the chart showed nothing
 and deleting a transaction left the balance untouched.

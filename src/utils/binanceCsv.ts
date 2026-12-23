@@ -28,6 +28,11 @@ export interface BinanceCsvOptions {
   /** Binance timestamps are UTC. 'local' (default) converts them to the browser's timezone so trade days match your own calendar. */
   timezone?: BinanceTimezone;
   strategy?: string;
+  /**
+   * Newer Binance exports use a plain "Time" column in the zone named in the file name, e.g. "(UTC+3)".
+   * Pass that offset (hours) so times are converted to real UTC. Ignored for "Date(UTC)" columns.
+   */
+  sourceUtcOffsetHours?: number;
 }
 
 export interface BinanceCsvResult {
@@ -105,7 +110,9 @@ export function detectBinanceFormat(headers: string[]): BinanceFormat {
   const n = headers.map(norm);
   if (n.includes('operation') && n.includes('coin') && n.includes('change')) return 'wallet_statement';
   const c = resolveColumns(headers);
-  const hasUtcTime = n.some((h) => ['dateutc', 'timeutc', 'utctime'].includes(h));
+  // Newer futures exports: plain "Time" column (zone is in the file name) plus Trade ID and Realized Profit
+  const hasUtcTime =
+    n.some((h) => ['dateutc', 'timeutc', 'utctime'].includes(h)) || (n.includes('time') && n.includes('tradeid') && n.includes('realizedprofit'));
   if (!hasUtcTime || c.symbol < 0 || c.side < 0 || c.price < 0 || (c.qty < 0 && c.amount < 0)) return 'unknown';
   if (c.realized >= 0) return 'futures_trade_history';
   if (n.includes('orderno')) return 'spot_order_history';
@@ -172,6 +179,14 @@ export function parseBinanceExport(csvText: string, opts: BinanceCsvOptions = {}
   const col = resolveColumns(headers);
   const market: 'spot' | 'futures' = format.startsWith('futures') ? 'futures' : 'spot';
   const warnings: string[] = [];
+  // Times are UTC when the header says so; a plain "Time" header is in the zone from the file name (default UTC)
+  const timeHeader = norm(headers[col.time] ?? '');
+  const hasOrderNoCol = headers.some((h) => norm(h) === 'orderno');
+  const zoneFromFileName = timeHeader === 'time' && !hasOrderNoCol;
+  const shiftMs = zoneFromFileName ? (opts.sourceUtcOffsetHours ?? 0) * 3600_000 : 0;
+  if (zoneFromFileName && opts.sourceUtcOffsetHours === undefined) {
+    warnings.push('This export has a plain "Time" column and its file name does not state a time zone, so times were assumed to be UTC.');
+  }
   let skippedRows = 0;
   const skipReasons = new Map<string, number>();
   const skip = (why: string) => { skippedRows++; skipReasons.set(why, (skipReasons.get(why) || 0) + 1); };
@@ -184,8 +199,9 @@ export function parseBinanceExport(csvText: string, opts: BinanceCsvOptions = {}
   data.forEach((r, idx) => {
     const get = (i: number) => (i >= 0 && i < r.length ? r[i] : '');
     const tRaw = get(col.fillTime) || get(col.time);
-    const time = parseBinanceTime(tRaw) ?? parseBinanceTime(get(col.time));
-    if (time === null) { skip('unreadable date'); return; }
+    const parsedTime = parseBinanceTime(tRaw) ?? parseBinanceTime(get(col.time));
+    if (parsedTime === null) { skip('unreadable date'); return; }
+    const time = parsedTime - shiftMs;
 
     const symbol = cleanSymbol(get(col.symbol));
     if (!symbol) { skip('missing symbol'); return; }
