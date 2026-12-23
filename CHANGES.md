@@ -2,6 +2,21 @@
 
 Unzip over the repo root (same folder structure).
 
+## Ticker bar -> Market Watch widget, AdSense removed
+Ticker:  the top price bar (MarketPulseBar) is gone from App.tsx. New src/components/MarketWatchWidget.tsx on the dashboard shows the
+         same prices as a card. TradeZella has no ticker bar; its dashboard is made of widgets.
+Honest prices: when Binance can't be reached the server used to send hard-coded reference numbers that the UI showed as live.
+         server.ts now marks them `live: false` and the widget shows "Live prices are unavailable" instead.
+AdSense: removed the banner component, the AdSense script in index.html, the /ads.txt route and public/ads.txt, the AdSense state and
+         props in App.tsx / Dashboard.tsx, and the seed settings. These all carried the ORIGINAL author's publisher id
+         (pub-1549023438906458); a deployment would have served ads for that account and published its ads.txt.
+Search Console: removed the original author's google-site-verification token (index.html, server.ts, App.tsx, seed data). Left in
+         place it lets that account verify ownership of your domain in Google Search Console.
+Changed: src/App.tsx, src/components/Dashboard.tsx, index.html, server.ts, data/tradepulse_db.json
+New:     src/components/MarketWatchWidget.tsx
+Deleted: src/components/AdSenseBanner.tsx, public/ads.txt
+Unused:  src/components/MarketPulseBar.tsx is no longer rendered (its types are still imported); safe to delete later.
+
 ## Fix: Binance CSV import (and support for Binance's newer Futures export)
 Before: `CsvImportModal` and the tests expected an importer API that `csvParsers.ts` did not have (19 type errors, 1 failing
         test file), so Binance files were not routed to the Binance engine.

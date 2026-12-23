@@ -8,6 +8,7 @@ import { DailyLossLimitCard } from './DailyLossLimitCard';
 import { DailyLossLimitState } from '../hooks/useDailyLossLimit';
 import { formatPnL, formatSmartAmount } from '../utils/formatters';
 import { StatCard } from './StatCard';
+import { MarketWatchWidget } from './MarketWatchWidget';
 import {
   TrendingUp,
   TrendingDown,
@@ -46,9 +47,6 @@ interface DashboardProps {
   onLoadDemoTrades?: () => void;
   onOpenBinanceSync?: () => void;
   onOpenDepositModal?: () => void;
-  adSensePublisherId?: string;
-  adSenseSlotId?: string;
-  adSenseEnabled?: boolean;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -70,9 +68,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onLoadDemoTrades,
   onOpenBinanceSync,
   onOpenDepositModal,
-  adSensePublisherId,
-  adSenseSlotId,
-  adSenseEnabled,
 }) => {
   const isNetPositive = stats.netProfit >= 0;
   const recentTrades = trades.slice(0, 5);
@@ -330,6 +325,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         )}
       </div>
+
+      {/* Market Watch widget (replaces the old top ticker bar) */}
+      <MarketWatchWidget />
 
       {/* Goal tracker */}
       <MonthlyTargetTracker

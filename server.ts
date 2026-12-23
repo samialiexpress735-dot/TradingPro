@@ -348,9 +348,6 @@ app.get('/api/user/settings', (req: Request, res: Response) => {
     startingBalance: 25000,
     currency: 'USD',
     riskPct: 1.0,
-    googleSiteVerification: '5mo-v_3ysJIX1CEAvNmxD9xaAkMawkK9nwMQ-2O0p2o',
-    adSensePublisherId: 'pub-1549023438906458',
-    adSenseEnabled: true,
   };
   res.json({ success: true, settings });
 });
@@ -433,40 +430,6 @@ app.get('/api/health', (_req: Request, res: Response) => {
     totalRegisteredUsers: db.users.length,
     hasGeminiSupport: !!process.env.GEMINI_API_KEY,
   });
-});
-
-// GET /ads.txt - Google AdSense Authorized Digital Sellers verification
-app.get('/ads.txt', (req: Request, res: Response) => {
-  const userId = getUserIdFromReq(req);
-  let pubId = '';
-
-  // 1. Try requested user if authenticated
-  if (userId && db.userSettings[userId]?.adSensePublisherId) {
-    pubId = db.userSettings[userId].adSensePublisherId;
-  }
-  // 2. Check default guest
-  else if (db.userSettings['default_guest']?.adSensePublisherId) {
-    pubId = db.userSettings['default_guest'].adSensePublisherId;
-  }
-  // 3. Search across all accounts for the configured AdSense publisher ID (for Googlebot crawlers)
-  else {
-    for (const u of Object.keys(db.userSettings)) {
-      if (db.userSettings[u]?.adSensePublisherId) {
-        pubId = db.userSettings[u].adSensePublisherId;
-        break;
-      }
-    }
-  }
-
-  // Clean publisher ID (ensure pub- format without ca-)
-  let cleanPub = (pubId || 'pub-1549023438906458').trim();
-  if (cleanPub.startsWith('ca-')) {
-    cleanPub = cleanPub.replace('ca-', '');
-  }
-
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  res.send(`google.com, ${cleanPub}, DIRECT, f08c47fec0942fa0\n`);
 });
 
 // GET /sitemap.xml & /sitemaps.xml - XML Sitemap for Google Search Console
@@ -841,6 +804,7 @@ app.get('/api/binance/market-pulse', async (_req: Request, res: Response) => {
   cachedPulseData = {
     success: true,
     source: 'tradepulse-reference-engine',
+    live: false, // hard-coded reference numbers, NOT market prices: clients must not show them as live
     updatedAt: new Date().toISOString(),
     sessionClock,
     tickers: fallbackTickers,

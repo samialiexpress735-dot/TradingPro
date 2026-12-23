@@ -50,7 +50,8 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [ ] 2.1 Light design tokens in `src/index.css`
 - [ ] 2.2 Left sidebar navigation replacing the top bar
 - [ ] 2.3 Header: Filters, Date range, All accounts, Import button, "Last imported"
-- [ ] 2.4 Remove the live ticker bar; decide about the AdSense banner
+- [x] 2.4 Top ticker bar removed; prices now live in a Market Watch dashboard widget (TradeZella has no ticker bar). AdSense removed entirely
+- [ ] 2.5 Make Market Watch part of the future "Edit widgets" system (TradeZella-style show/hide/reorder)
 
 ## Phase 3: Dashboard
 - [ ] 3.1 KPI row: Net P&L, Expectancy, Profit factor gauge, Win % donut, Avg win/loss bar
