@@ -4,12 +4,42 @@ import { BinanceTicker } from './MarketPulseBar';
 import { getDetailedSessionClock, DetailedSessionClock } from '../utils/sessionHelper';
 import { formatPrice } from '../utils/formatters';
 
+const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'DOGEUSDT', 'XRPUSDT'];
+
+// Public endpoints, no API key. Futures first (matches the old server); spot market data if futures is unreachable.
+const SOURCES = [
+  'https://fapi.binance.com/fapi/v1/ticker/24hr',
+  `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMBOLS))}`,
+];
+
+type Price = Pick<BinanceTicker, 'symbol' | 'baseSymbol' | 'lastPrice' | 'priceChangePercent'>;
+
+async function fetchPrices(): Promise<Price[]> {
+  for (const url of SOURCES) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) continue;
+      const rows: { symbol: string; lastPrice: string; priceChangePercent: string }[] = await res.json();
+      const prices = SYMBOLS.flatMap((symbol) => {
+        const row = rows.find((r) => r.symbol === symbol);
+        return row
+          ? [{ symbol, baseSymbol: symbol, lastPrice: Number(row.lastPrice), priceChangePercent: Number(row.priceChangePercent) }]
+          : [];
+      });
+      if (prices.length > 0) return prices;
+    } catch {
+      // try the next source
+    }
+  }
+  throw new Error('No price source reachable');
+}
+
 /**
  * Market Watch: live prices as a dashboard widget (TradeZella has no ticker bar; its dashboard is made of widgets).
- * Data comes from the same /api/binance/market-pulse endpoint the old top bar used, refreshed every 20 s.
+ * Data comes straight from Binance in the browser (no server needed, so it works on Vercel), refreshed every 20 s.
  */
 export const MarketWatchWidget: React.FC = () => {
-  const [tickers, setTickers] = useState<BinanceTicker[]>([]);
+  const [tickers, setTickers] = useState<Price[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [clock, setClock] = useState<DetailedSessionClock>(() => getDetailedSessionClock());
@@ -23,15 +53,10 @@ export const MarketWatchWidget: React.FC = () => {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch('/api/binance/market-pulse');
-        if (!res.ok) throw new Error(String(res.status));
-        const data = await res.json();
-        // When Binance can't be reached the server answers with fixed reference numbers (live: false).
-        // Never show those as live prices.
-        const isLive = data.live !== false && data.source !== 'tradepulse-reference-engine';
+        const prices = await fetchPrices();
         if (alive) {
-          setTickers(isLive && Array.isArray(data.tickers) ? data.tickers : []);
-          setFailed(!isLive);
+          setTickers(prices);
+          setFailed(false);
         }
       } catch {
         if (alive) setFailed(true);

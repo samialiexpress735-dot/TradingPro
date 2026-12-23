@@ -1,2 +1,0 @@
-# Google AdSense Authorized Digital Sellers (ads.txt)
-google.com, pub-1549023438906458, DIRECT, f08c47fec0942fa0

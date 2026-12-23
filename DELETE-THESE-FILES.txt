@@ -1,3 +1,0 @@
-Delete these files from your repo (zip files cannot delete):
-  src/components/AdSenseBanner.tsx
-  public/ads.txt
