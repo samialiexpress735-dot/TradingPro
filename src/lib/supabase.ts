@@ -462,6 +462,8 @@ function tradeToRow(userId: string, trade: Trade) {
     notes: trade.notes || '',
     chart_url: trade.chartUrl || null,
     market_session: trade.marketSession || null,
+    // Only written for imports (false). Rows saved without it read back as reviewed.
+    ...(trade.reviewed === false ? { reviewed: false } : {}),
   };
 }
 
@@ -495,6 +497,7 @@ function rowToTrade(row: any): Trade {
     notes: row.notes || '',
     chartUrl: row.chart_url,
     marketSession: row.market_session,
+    ...(row.reviewed === false ? { reviewed: false } : {}),
   };
 }
 
@@ -596,7 +599,12 @@ export async function batchSyncUserTrades(userId: string, trades: Trade[]): Prom
       const CHUNK = 500;
       for (let i = 0; i < trades.length; i += CHUNK) {
         const rows = trades.slice(i, i + CHUNK).map((t) => tradeToRow(userId, t));
-        const { error } = await supabase!.from('trades').upsert(rows, { onConflict: 'id' });
+        let { error } = await supabase!.from('trades').upsert(rows, { onConflict: 'id' });
+        if (error && /reviewed/i.test(error.message || '')) {
+          // Database not migrated yet (see CHANGES.md): save without the flag instead of failing the whole save
+          const legacy = rows.map(({ reviewed: _r, ...rest }: any) => rest);
+          ({ error } = await supabase!.from('trades').upsert(legacy, { onConflict: 'id' }));
+        }
         if (error) throw error;
       }
       confirmed = true;

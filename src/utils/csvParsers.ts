@@ -291,6 +291,7 @@ function makeTrade(r: ImportedTrade): Trade {
     strategy: r.strategy,
     rating: 3,
     emotion: 'Disciplined',
+    reviewed: false,
     notes: r.notes,
   };
 }

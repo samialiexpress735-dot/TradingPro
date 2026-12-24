@@ -140,11 +140,14 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
     const net = closed.reduce((acc, t) => acc + t.netPnl, 0);
     const losses = closed.filter((t) => t.outcome === 'loss').length;
     const winRate = closed.length > 0 ? (wins / closed.length) * 100 : 0;
-    const avgR = closed.length > 0 ? closed.reduce((acc, t) => acc + (t.realizedRR || 0), 0) / closed.length : 0;
+    const rated = closed.filter((t) => t.reviewed !== false); // imports have no stop, so no R
+    const avgR = rated.length > 0 ? rated.reduce((acc, t) => acc + (t.realizedRR || 0), 0) / rated.length : 0;
+    const hasR = rated.length > 0;
     return {
       wins,
       losses,
       avgR: Number(avgR.toFixed(2)),
+      hasR,
       count: filteredTrades.length,
       closedCount: closed.length,
       net: Number(net.toFixed(2)),
@@ -309,9 +312,9 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
           },
           {
             label: 'Avg R',
-            value: `${filteredStats.avgR >= 0 ? '+' : ''}${filteredStats.avgR.toFixed(2)}R`,
+            value: filteredStats.hasR ? `${filteredStats.avgR >= 0 ? '+' : ''}${filteredStats.avgR.toFixed(2)}R` : '—',
             sub: 'per closed trade',
-            tone: filteredStats.avgR >= 0 ? 'text-profit' : 'text-loss',
+            tone: !filteredStats.hasR ? 'text-faint' : filteredStats.avgR >= 0 ? 'text-profit' : 'text-loss',
           },
         ].map((stat) => (
           <div key={stat.label} className="bg-surface border border-line rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shadow-xs">
@@ -654,6 +657,11 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                         <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
                           {isOpen ? (
                             <span className="text-brand text-[11px]">P: 1:{trade.plannedRR}</span>
+                          ) : trade.reviewed === false ? (
+                            <div className="flex flex-col">
+                              <span className="text-faint font-bold" title="No stop loss in the import, so no R can be calculated">—</span>
+                              <span className="text-[10px] text-faint">no stop set</span>
+                            </div>
                           ) : (
                             <div className="flex flex-col">
                               <span className={trade.realizedRR >= 0 ? 'text-profit font-bold' : 'text-loss font-bold'}>
@@ -667,15 +675,17 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                         {/* Psychology Emotion */}
                         <td className="py-3 px-3 hidden lg:table-cell">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border inline-flex items-center gap-1 ${
-                              trade.emotion === 'Disciplined' || trade.emotion === 'Patient'
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border inline-flex items-center gap-1 whitespace-nowrap ${
+                              trade.reviewed === false
+                                ? 'bg-surface-alt text-faint border-line'
+                                : trade.emotion === 'Disciplined' || trade.emotion === 'Patient'
                                 ? 'bg-profit-bg text-profit border-profit-line'
                                 : trade.emotion === 'FOMO' || trade.emotion === 'Revenge'
                                 ? 'bg-loss-bg text-loss border-loss-line'
                                 : 'bg-sunken text-brand border-line-brand'
                             }`}
                           >
-                            {trade.emotion}
+                            {trade.reviewed === false ? 'Not reviewed' : trade.emotion}
                           </span>
                         </td>
 
@@ -756,11 +766,11 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
                                   <div className="p-2.5 bg-surface rounded-xl border border-line">
                                     <span className="text-[10px] text-faint uppercase block font-sans">Stop Loss</span>
-                                    <span className="text-loss font-bold">{formatPrice(trade.stopLoss)}</span>
+                                    {trade.reviewed === false ? <span className="text-faint">Not set</span> : <span className="text-loss font-bold">{formatPrice(trade.stopLoss)}</span>}
                                   </div>
                                   <div className="p-2.5 bg-surface rounded-xl border border-line">
                                     <span className="text-[10px] text-faint uppercase block font-sans">Take Profit</span>
-                                    <span className="text-profit font-bold">{formatPrice(trade.takeProfit)}</span>
+                                    {trade.reviewed === false ? <span className="text-faint">Not set</span> : <span className="text-profit font-bold">{formatPrice(trade.takeProfit)}</span>}
                                   </div>
                                   <div className="p-2.5 bg-surface rounded-xl border border-line">
                                     <span className="text-[10px] text-faint uppercase block font-sans">Position Qty</span>
@@ -777,17 +787,18 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                                     Rule Adherence:{' '}
                                     <strong
                                       className={
-                                        trade.mistake === 'Followed Plan' ? 'text-profit' : 'text-accent'
+                                        trade.reviewed === false ? 'text-faint' : trade.mistake === 'Followed Plan' ? 'text-profit' : 'text-accent'
                                       }
                                     >
-                                      {trade.mistake || 'Followed Plan'}
+                                      {trade.reviewed === false ? 'Not reviewed' : trade.mistake || 'Followed Plan'}
                                     </strong>
                                   </span>
                                   <span className="text-muted">
                                     Session: <strong className="text-ink">{trade.marketSession || 'NY Open'}</strong>
                                   </span>
                                   <span className="text-muted">
-                                    Rating: <strong className="text-brand">★ {trade.rating} / 5</strong>
+                                    Rating:{' '}
+                                    {trade.reviewed === false ? <strong className="text-faint">Not rated</strong> : <strong className="text-brand">★ {trade.rating} / 5</strong>}
                                   </span>
                                 </div>
                               </div>
@@ -889,13 +900,13 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                         </div>
                         <div className="mt-0.5 font-mono text-[11px] text-faint">
                           {trade.roi >= 0 ? '+' : ''}
-                          {trade.roi}% · {trade.realizedRR}R
+                          {trade.roi}%{trade.reviewed === false ? '' : ` · ${trade.realizedRR}R`}
                         </div>
                       </>
                     )}
                     <div className="mt-1.5 flex justify-end">
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-sunken text-brand border border-line-brand">
-                        {trade.emotion}
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full border ${trade.reviewed === false ? 'bg-surface-alt text-faint border-line' : 'bg-sunken text-brand border-line-brand'}`}>
+                        {trade.reviewed === false ? 'Not reviewed' : trade.emotion}
                       </span>
                     </div>
                   </div>
@@ -919,22 +930,22 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                       </div>
                       <div className="p-2.5 bg-surface rounded-xl border border-line">
                         <span className="text-[10px] text-faint uppercase block font-sans">Stop Loss</span>
-                        <span className="text-loss font-bold">{formatPrice(trade.stopLoss)}</span>
+                        {trade.reviewed === false ? <span className="text-faint">Not set</span> : <span className="text-loss font-bold">{formatPrice(trade.stopLoss)}</span>}
                       </div>
                       <div className="p-2.5 bg-surface rounded-xl border border-line">
                         <span className="text-[10px] text-faint uppercase block font-sans">Take Profit</span>
-                        <span className="text-profit font-bold">{formatPrice(trade.takeProfit)}</span>
+                        {trade.reviewed === false ? <span className="text-faint">Not set</span> : <span className="text-profit font-bold">{formatPrice(trade.takeProfit)}</span>}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                       <span>
                         Rules:{' '}
-                        <strong className={trade.mistake === 'Followed Plan' || !trade.mistake ? 'text-profit' : 'text-accent'}>
-                          {trade.mistake || 'Followed Plan'}
+                        <strong className={trade.reviewed === false ? 'text-faint' : trade.mistake === 'Followed Plan' || !trade.mistake ? 'text-profit' : 'text-accent'}>
+                          {trade.reviewed === false ? 'Not reviewed' : trade.mistake || 'Followed Plan'}
                         </strong>
                       </span>
                       <span>
-                        Rating: <strong className="text-brand">★ {trade.rating}/5</strong>
+                        Rating: {trade.reviewed === false ? <strong className="text-faint">Not rated</strong> : <strong className="text-brand">★ {trade.rating}/5</strong>}
                       </span>
                     </div>
                     <div className="flex gap-2">

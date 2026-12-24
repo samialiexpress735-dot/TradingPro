@@ -138,6 +138,8 @@ ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS exit_time TEXT;
 ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS planned_rr NUMERIC DEFAULT 0;
 ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS realized_rr NUMERIC DEFAULT 0;
 ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS market_session TEXT;
+-- false = imported trade whose stop/target/rating/emotion were never filled in
+ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS reviewed BOOLEAN DEFAULT TRUE;
 
 -- ==============================================================================
 -- 7. Daily Reviews Table (Pre-market prep & End-of-day debriefs)

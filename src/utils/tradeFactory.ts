@@ -57,6 +57,7 @@ export function pairedToTrade(p: PairedTrade, o: PairedToTradeOptions): Trade {
     strategy: o.strategy,
     rating: 3,
     emotion: 'Disciplined',
+    reviewed: false,
     notes: o.notes.join(' '),
     marketSession: o.marketSession,
   };

@@ -309,3 +309,22 @@ test('parseBinanceCsv (used by the Binance modal) applies the file-name time zon
   assert.equal(plain.trades.find((t) => t.symbol === 'AAAUSDT.P')!.time, '10:00');
   assert.ok(plain.warnings.some((w) => /assumed to be UTC/.test(w)));
 });
+
+// ------------------------------------------------------------------------------------------ imported trades are "not reviewed"
+test('every importer marks its trades as not reviewed (stop, rating and emotion are placeholders, not facts)', () => {
+  const generic = parseBrokerCsv(getSampleCsv('generic'), []);
+  const binance = parseBrokerCsv(fx('futures_time_column.csv'), [], undefined, { binanceTimezone: 'utc', fileName: 'x(UTC+3).csv' });
+  const tos = parseBrokerCsv(getSampleCsv('tos'), []);
+  for (const r of [generic, binance, tos]) {
+    assert.ok(r.trades.length > 0);
+    assert.ok(r.trades.every((t) => t.reviewed === false));
+  }
+});
+
+test('discipline metrics ignore unreviewed imports instead of counting them as "followed plan"', async () => {
+  const { calculateDisciplineMetrics } = await import('../src/utils/calculations');
+  const imported = parseBrokerCsv(getSampleCsv('generic'), []).trades;
+  assert.equal(calculateDisciplineMetrics(imported).followedPlanNetPnl, 0);
+  const reviewed = imported.map((t) => ({ ...t, reviewed: true }));
+  assert.ok(calculateDisciplineMetrics(reviewed).followedPlanNetPnl !== 0);
+});

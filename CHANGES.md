@@ -2,6 +2,23 @@
 
 Unzip over the repo root (same folder structure).
 
+## Trade Log: imported trades stop pretending to be reviewed
+Problem: every imported trade was shown as "Disciplined", "Followed Plan", rated 3/5, with a stop loss and target equal to the entry price,
+         and 0R. None of that is in a broker export. It also made Reports say "Flawless execution!".
+Now:     new optional field `reviewed` on Trade. Importers set it to false. Saving a trade in the trade form sets it to true.
+         Unreviewed trades show: stop/target "Not set", R "—" ("no stop set"), emotion "Not reviewed", rating "Not rated".
+         Avg R ignores them. Discipline metrics, the leak card and the psychology breakdown ignore them. Reports says
+         "nothing to judge yet" instead of "Flawless execution".
+Also:    Expectancy no longer shows "+$-0.01" when negative.
+DATABASE (only if you use Supabase): run this once in the SQL editor. It is also in supabase-schema.sql.
+             ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS reviewed BOOLEAN DEFAULT TRUE;
+         Until you run it, saving still works (the app retries without the flag) but imports come back marked as reviewed after a reload from the cloud.
+Note:    trades you imported BEFORE this update have no flag, so they are treated as reviewed. Delete and re-import them to get the new behavior.
+Changed: src/types/trade.ts, src/utils/tradeFactory.ts, src/utils/csvParsers.ts, src/utils/calculations.ts, src/lib/supabase.ts,
+         supabase-schema.sql, src/components/TradeModal.tsx, src/components/TradeJournal.tsx, src/components/AnalyticsView.tsx,
+         src/components/DisciplineLeakCard.tsx, tests/importers.test.ts, docs/BLUEPRINT.md
+`npm test`: 60 passing. `npx tsc --noEmit`: clean.
+
 ## Calendar and Open positions / Recent trades tabs (TradeZella style)
 Calendar: day cells are filled solid green (profit) or red (loss), whatever the size of the day, with the day number top right, the P&L in the
           middle and "N trades" under it. Out-of-month days are faded, weekday labels are plain. Cells with trades can be opened with the keyboard.

@@ -223,6 +223,7 @@ const TradeModalForm: React.FC<TradeModalProps> = ({ onClose, onSave, initialTra
       notes: f.notes,
       chartUrl: f.chartUrl,
       marketSession: f.marketSession,
+      reviewed: true,
     };
 
     if (!open && metrics.netPnl > 100) {

@@ -399,7 +399,7 @@ export function validateCapitalChange(
 }
 
 export function calculateDisciplineMetrics(trades: Trade[]): import('../types/trade').DisciplineMetrics {
-  const closed = trades.filter((t) => t.status === 'closed');
+  const closed = trades.filter((t) => t.status === 'closed' && t.reviewed !== false); // imports with no review are neither disciplined nor leaky
   if (closed.length === 0) {
     return {
       totalMistakeCost: 0,

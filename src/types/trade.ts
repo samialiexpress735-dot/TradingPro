@@ -65,6 +65,11 @@ export interface Trade {
   notes: string;
   chartUrl?: string;
   marketSession?: MarketSession;
+  /**
+   * false = created by an import: price, size and P&L come from the broker, but stop, target, rating, emotion and
+   * mistake are placeholders nobody has filled in. Undefined/true = entered or edited by the trader.
+   */
+  reviewed?: boolean;
 }
 
 export interface Strategy {

@@ -29,11 +29,15 @@ interface AnalyticsViewProps {
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) => {
   const closedTrades = useMemo(() => trades.filter((t) => t.status === 'closed'), [trades]);
   const disciplineMetrics = useMemo(() => calculateDisciplineMetrics(trades), [trades]);
+  // Imports start as "not reviewed"; discipline and psychology sections only make sense for reviewed trades
+  const reviewedCount = useMemo(() => closedTrades.filter((t) => t.reviewed !== false).length, [closedTrades]);
+  const nothingReviewed = closedTrades.length > 0 && reviewedCount === 0;
 
   // Breakdown by Emotion
   const emotionStats = useMemo(() => {
     const map = new Map<string, { count: number; wins: number; netPnl: number }>();
-    closedTrades.forEach((t) => {
+    // Imported trades have no emotion recorded, so they must not count as "Disciplined"
+    closedTrades.filter((t) => t.reviewed !== false).forEach((t) => {
       const e = t.emotion || 'Disciplined';
       const curr = map.get(e) || { count: 0, wins: 0, netPnl: 0 };
       curr.count++;
@@ -136,7 +140,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
           </div>
           <span className="text-[11px] font-mono font-bold bg-profit-bg text-profit border border-profit-line px-3 py-1 rounded-full flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Followed Plan WR: {disciplineMetrics.followedPlanWinRate}%
+            {nothingReviewed ? 'Not reviewed yet' : `Followed Plan WR: ${disciplineMetrics.followedPlanWinRate}%`}
           </span>
         </div>
 
@@ -218,10 +222,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
             </div>
           </div>
         ) : (
-          <div className="p-4 bg-profit-bg border border-profit-line rounded-2xl text-xs text-profit flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Flawless execution! No rule violations or mistake losses logged in this dataset.</span>
-          </div>
+          nothingReviewed ? (
+            <div className="p-4 bg-surface-alt border border-line rounded-2xl text-xs text-muted flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-faint" />
+              <span>
+                Your {closedTrades.length} trades came from an import, so there is nothing to judge yet. Open a trade in the Trade Log and set its
+                emotion, rule adherence and stop loss to start measuring discipline.
+              </span>
+            </div>
+          ) : (
+            <div className="p-4 bg-profit-bg border border-profit-line rounded-2xl text-xs text-profit flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Flawless execution! No rule violations or mistake losses logged in this dataset.</span>
+            </div>
+          )
         )}
       </div>
 
@@ -232,8 +246,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
             <span>Expectancy per Trade</span>
             <Target className="w-4 h-4 text-profit" />
           </div>
-          <div className="text-2xl font-bold font-mono text-profit">
-            +${stats.expectancy.toFixed(2)}
+          <div className={`text-2xl font-bold font-mono ${stats.expectancy >= 0 ? 'text-profit' : 'text-loss'}`}>
+            {stats.expectancy < 0 ? '-' : '+'}${Math.abs(stats.expectancy).toFixed(2)}
           </div>
           <p className="text-[11px] text-faint mt-1">
             Mathematical value expected each time you pull the trigger.
@@ -309,6 +323,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
           </div>
         </div>
 
+        {emotionStats.length === 0 && (
+          <p className="text-xs text-muted">
+            {closedTrades.length === 0 ? 'No closed trades yet.' : 'No reviewed trades yet. Imported trades have no emotion recorded; set one when you review a trade.'}
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {emotionStats.map((item) => {
             const isGood = item.netPnl >= 0;

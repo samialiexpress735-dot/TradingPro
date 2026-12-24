@@ -41,7 +41,8 @@ export const DisciplineLeakCard: React.FC<DisciplineLeakCardProps> = ({
 
     const leakMap: Record<string, { count: number; totalLoss: number }> = {};
 
-    closedTrades.forEach((t) => {
+    // Only trades the trader has reviewed can be called disciplined or leaky
+    closedTrades.filter((t) => t.reviewed !== false).forEach((t) => {
       const isClean = (!t.mistake || t.mistake === 'Followed Plan') &&
         (t.emotion === 'Disciplined' || t.emotion === 'Patient');
 

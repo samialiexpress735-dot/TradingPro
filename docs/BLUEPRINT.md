@@ -63,8 +63,14 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [x] 3.3 Calendar restyled: green/red filled day cells with P&L and trade count, day number top right, plain weekday labels; click a day for its trades (unchanged)
 - [x] 3.4 Open positions | Recent trades tabs (replaces the Recent Executions list; the empty state with Log Trade / Import Binance / Load Sample Data is kept)
 
-## Phase 4 to 8
-- [ ] 4 Trade Log + trade detail · [ ] 5 Daily Journal · [ ] 6 Reports · [ ] 7 Strategies · [ ] 8 Deploy to Vercel
+## Phase 4: Trade Log
+- [x] 4.1 Trade table, search, filters, sorting, export: already in the app, now in the new theme
+- [x] 4.2 Imported trades no longer show invented journal data: stop/target "Not set", R "—", emotion "Not reviewed", rating "Not rated"; Avg R ignores them; discipline and psychology reports ignore them until you review a trade (needs the `reviewed` column, see CHANGES.md)
+- [x] 4.3 Trade detail: the expandable row (notes, stop, target, size, fees, rule adherence, rating) is kept; editing a trade marks it reviewed
+- [ ] 4.4 Chart with entry/exit markers: needs price history (a market-data source), not planned yet
+
+## Phase 5 to 8
+- [ ] 5 Daily Journal restyle · [ ] 6 Reports restyle · [ ] 7 Strategies restyle · [ ] 8 Deploy to Vercel
 
 ## Phase 9: Real Binance sync (agreed: after Phase 3/4 are done)
 - [ ] 9.1 Server endpoint that reads trades with a read-only API key (signed requests, per-symbol time windows)
