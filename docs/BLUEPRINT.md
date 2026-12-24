@@ -60,8 +60,8 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 ## Phase 3: Dashboard
 - [x] 3.1 KPI row: Net P&L (with trade count), Expectancy, Profit factor gauge, Win % donut, Avg win/loss bar; plus a strip with Day win %, Max drawdown, Streak, Best/Worst trade
 - [x] 3.2 Journal Score radar, Daily net cumulative P&L (green/red area), Net daily P&L bars (all with hover values)
-- [ ] 3.3 Calendar restyle: green/red day cells, P&L and trade count per day (the existing heatmap calendar is kept for now)
-- [ ] 3.4 Open Positions / Recent Trades tabs
+- [x] 3.3 Calendar restyled: green/red filled day cells with P&L and trade count, day number top right, plain weekday labels; click a day for its trades (unchanged)
+- [x] 3.4 Open positions | Recent trades tabs (replaces the Recent Executions list; the empty state with Log Trade / Import Binance / Load Sample Data is kept)
 
 ## Phase 4 to 8
 - [ ] 4 Trade Log + trade detail · [ ] 5 Daily Journal · [ ] 6 Reports · [ ] 7 Strategies · [ ] 8 Deploy to Vercel

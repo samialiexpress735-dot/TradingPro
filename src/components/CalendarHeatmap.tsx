@@ -226,7 +226,7 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = ({ trades, onSele
       </div>
 
       {/* Weekday headers */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center text-[10px] sm:text-xs font-semibold text-faint uppercase tracking-wider">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center text-[10px] sm:text-xs font-medium text-muted">
         <span><span className="sm:hidden">S</span><span className="hidden sm:inline">Sun</span></span>
         <span><span className="sm:hidden">M</span><span className="hidden sm:inline">Mon</span></span>
         <span><span className="sm:hidden">T</span><span className="hidden sm:inline">Tue</span></span>
@@ -236,88 +236,57 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = ({ trades, onSele
         <span><span className="sm:hidden">S</span><span className="hidden sm:inline">Sat</span></span>
       </div>
 
-      {/* Calendar Grid */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+      {/* Calendar Grid: TradeZella style. Day cells are filled green or red, no matter how big the day was. */}
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {calendarDays.map((cell, idx) => {
           if (!cell.isCurrentMonth) {
             return (
-              <div
-                key={`empty-${idx}`}
-                className="h-14 sm:h-20 rounded-lg sm:rounded-xl border border-line-soft/60 bg-surface-alt p-1 sm:p-2 opacity-40 select-none"
-              >
-                <span className="text-[10px] sm:text-xs text-faint font-mono">{cell.dayNum}</span>
+              <div key={`empty-${idx}`} className="h-16 sm:h-[88px] rounded-lg bg-surface-alt border border-line-soft/60 p-1.5 sm:p-2 select-none">
+                <div className="text-right text-[10px] sm:text-xs text-faint/60 font-mono">{cell.dayNum}</div>
               </div>
             );
           }
 
-          const hasTrades = cell.data && cell.data.tradeCount > 0;
+          const hasTrades = !!cell.data && cell.data.tradeCount > 0;
           const pnl = Number((cell.data?.pnl ?? 0).toFixed(2));
-          const isWin = pnl > 0;
-          const isLoss = pnl < 0;
-          // Colour strength is relative to this month's biggest day, so small accounts
-          // get the same visual range as large ones (the old cut-offs were +$500 / -$200).
-          const isStrongDay = maxAbsDayPnl > 0 && Math.abs(pnl) >= maxAbsDayPnl * 0.5;
-
-          // Compute color intensity in white & brown aesthetic
-          let bgClass = 'bg-surface border-line-soft hover:border-line-brand';
-          let textPnlClass = 'text-muted';
-
-          if (hasTrades) {
-            if (isWin) {
-              if (isStrongDay) {
-                bgClass = 'bg-profit-bg border-profit-line hover:border-[#67b579] shadow-xs';
-              } else {
-                bgClass = 'bg-profit-bg-soft border-profit-line hover:border-profit-solid/40';
-              }
-              textPnlClass = 'text-profit font-bold';
-            } else if (isLoss) {
-              if (isStrongDay) {
-                bgClass = 'bg-loss-bg border-loss-line hover:border-[#f87171] shadow-xs';
-              } else {
-                bgClass = 'bg-loss-bg-soft border-loss-line hover:border-loss-solid/40';
-              }
-              textPnlClass = 'text-loss font-bold';
-            } else {
-              bgClass = 'bg-sunken border-line-brand';
-              textPnlClass = 'text-brand font-bold';
-            }
-          }
+          const tone = !hasTrades
+            ? 'bg-surface border-line-soft hover:border-line-strong'
+            : pnl > 0
+              ? 'bg-profit-line/80 border-profit-line hover:border-profit-solid'
+              : pnl < 0
+                ? 'bg-loss-line/80 border-loss-line hover:border-loss-solid'
+                : 'bg-sunken border-line-strong';
 
           return (
             <div
               key={cell.dateStr}
+              role={hasTrades ? 'button' : undefined}
+              tabIndex={hasTrades ? 0 : undefined}
+              aria-label={hasTrades ? `${cell.dateStr}: ${formatCellPnl(pnl)}, ${cell.data!.tradeCount} trades` : undefined}
               onClick={() => {
-                if (cell.data && cell.data.tradeCount > 0) {
-                  setSelectedDayTrades(cell.data);
+                if (hasTrades) {
+                  setSelectedDayTrades(cell.data!);
                   if (onSelectDate) onSelectDate(cell.dateStr);
                 }
               }}
-              className={`h-14 sm:h-20 rounded-lg sm:rounded-xl border p-1 sm:p-2 flex flex-col justify-between transition-all cursor-pointer relative group ${bgClass}`}
+              onKeyDown={(e) => {
+                if (hasTrades && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  setSelectedDayTrades(cell.data!);
+                  if (onSelectDate) onSelectDate(cell.dateStr);
+                }
+              }}
+              className={`h-16 sm:h-[88px] rounded-lg border p-1.5 sm:p-2 flex flex-col transition-colors relative ${hasTrades ? 'cursor-pointer' : ''} ${tone}`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] sm:text-xs font-mono font-semibold text-ink-soft group-hover:text-ink">
-                  {cell.dayNum}
-                </span>
-                {hasTrades && (
-                  <span className="text-[9px] sm:text-[10px] font-mono px-1 py-0.2 rounded bg-sunken text-brand border border-line-brand">
-                    {cell.data!.tradeCount}t
-                  </span>
-                )}
-              </div>
-
-              {hasTrades ? (
-                <div className="mt-0.5 sm:mt-1">
-                  <div className={`text-[10px] sm:text-xs font-mono tracking-tight truncate ${textPnlClass}`}>
-                    {formatCellPnl(pnl)}
-                  </div>
-                  <div className="hidden sm:flex text-[10px] text-faint font-mono mt-0.5 items-center gap-1">
-                    <span className="text-profit">{cell.data!.winCount}W</span>
-                    <span>-</span>
-                    <span className="text-loss">{cell.data!.lossCount}L</span>
+              <div className="text-right text-[10px] sm:text-xs font-mono font-semibold text-ink-soft">{cell.dayNum}</div>
+              {hasTrades && (
+                <div className="flex-1 flex flex-col items-center justify-center min-w-0">
+                  <div className="text-[11px] sm:text-sm font-mono font-bold text-ink tracking-tight truncate max-w-full">{formatCellPnl(pnl)}</div>
+                  <div className="text-[9px] sm:text-[11px] text-ink-soft mt-0.5">
+                    {cell.data!.tradeCount} <span className="hidden sm:inline">trade{cell.data!.tradeCount === 1 ? '' : 's'}</span>
+                    <span className="sm:hidden">t</span>
                   </div>
                 </div>
-              ) : (
-                <div className="hidden sm:block text-[10px] text-faint italic">No trades</div>
               )}
             </div>
           );

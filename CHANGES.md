@@ -2,6 +2,17 @@
 
 Unzip over the repo root (same folder structure).
 
+## Calendar and Open positions / Recent trades tabs (TradeZella style)
+Calendar: day cells are filled solid green (profit) or red (loss), whatever the size of the day, with the day number top right, the P&L in the
+          middle and "N trades" under it. Out-of-month days are faded, weekday labels are plain. Cells with trades can be opened with the keyboard.
+          Month P&L, green/red day counts and the day-detail popup are unchanged.
+Tabs:     the "Recent Executions" list is now a card with two tabs: Open positions (trades logged without an exit) and Recent trades
+          (last 8 closed: close date, symbol with L/S tag, net P&L). A link below goes to the Trade Log. The empty state for new users is kept.
+New file: src/components/dashboard/TradesTabs.tsx
+Changed:  src/components/CalendarHeatmap.tsx, src/components/Dashboard.tsx, docs/BLUEPRINT.md
+Checked with the real Binance export: calendar shows Dec 1 (+$0.03, 1 trade), Dec 3 (-$0.15, 4 trades), Dec 4 (+$0.15, 5 trades).
+`npm test`: 58 passing. `npx tsc --noEmit`: clean.
+
 ## Binance modal: no more fake "API sync"
 Before: the API tab saved only the key text to Supabase, then showed "Background sync is enabled". Nothing in the app used the key. The modal also
         claimed the key was "Encrypted" and imported new-format files 3 hours off (it never received the time zone from the file name).
