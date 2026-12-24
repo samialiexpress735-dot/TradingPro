@@ -117,7 +117,6 @@ export default function App() {
   // Monthly P&L Target Tracker state (stored in Supabase public.user_settings)
   const [monthlyTargetAmount, setMonthlyTargetAmount] = useState<number>(2500);
   const [monthlyTargetType, setMonthlyTargetType] = useState<'dollar' | 'percent'>('dollar');
-  const [binanceApiKey, setBinanceApiKey] = useState<string>('');
 
   // Modals state
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
@@ -157,9 +156,6 @@ export default function App() {
     }
     if (settings.monthlyTargetType) {
       setMonthlyTargetType(settings.monthlyTargetType);
-    }
-    if (settings.binanceApiKey) {
-      setBinanceApiKey(settings.binanceApiKey);
     }
     if (settings.capitalTransactions && Array.isArray(settings.capitalTransactions)) {
       setCapitalTransactions(settings.capitalTransactions);
@@ -673,7 +669,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col font-sans selection:bg-accent selection:text-white">
+    <div className="min-h-screen bg-canvas text-ink flex flex-col lg:pl-60 font-sans selection:bg-accent selection:text-white">
       {/* Navigation Header */}
       <Navbar
         activeTab={activeTab}
@@ -840,7 +836,6 @@ export default function App() {
         onImportTrades={handleImportBinanceTrades}
         existingTrades={trades}
         userId={user?.id}
-        initialApiKey={binanceApiKey}
       />
 
       {/* Simulated Deposit & Withdrawal Modal */}

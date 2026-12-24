@@ -44,23 +44,32 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [x] 1.2 Support the newer Binance Futures export: plain `Time` column, time zone read from the file name `(UTC+3)`
 - [x] 1.3 Accept the `.zip` that Binance delivers
 - [x] 1.4 Verified with your real export: 465 fills -> 210 trades, 0 open, net -$2.49, win rate 51.4%
-- [ ] 1.5 Confirm the trades persist after "Import" (local store and Supabase) and appear on the dashboard
+- [x] 1.5 Real export imported through the Binance modal, saved, and still there after a page reload (210 trades on the dashboard). Tested signed-out (browser storage)
+- [~] 1.5b Same check while signed in with Supabase: needs your Supabase project, not tested
+- [x] 1.6 Binance modal made honest: the "API sync" tab is now a "not available yet" notice, no key is asked for or saved, text no longer claims encryption or background sync; modal passes the file's time zone; file picker accepts .zip
 
 ## Phase 2: TradeZella shell
-- [ ] 2.1 Light design tokens in `src/index.css`
-- [ ] 2.2 Left sidebar navigation replacing the top bar
-- [ ] 2.3 Header: Filters, Date range, All accounts, Import button, "Last imported"
+- [x] 2.1 TradeZella-style tokens in `src/index.css` (purple brand `#6458A0`, navy sidebar `#242841`, teal-green profit, coral loss; dark mode kept)
+- [x] 2.2 Left sidebar (Dashboard, Daily Journal, Trade Log, Reports, Strategies + Tools) replacing the top bar; mobile keeps a menu panel
+- [x] 2.3 Slim header with page title, balance, theme, install, account menu
+- [x] 2.3b Date range selector (All time, This month, Last 30/90 days, Year to date) on the dashboard; it drives the KPI row and the P&L charts
+- [ ] 2.3c Account selector, symbol/strategy filters and "Last imported" text: the app has no account concept and does not store an import time yet
 - [x] 2.4 Top ticker bar removed; prices now live in a Market Watch dashboard widget (TradeZella has no ticker bar). AdSense removed entirely
 - [ ] 2.5 Make Market Watch part of the future "Edit widgets" system (TradeZella-style show/hide/reorder)
 
 ## Phase 3: Dashboard
-- [ ] 3.1 KPI row: Net P&L, Expectancy, Profit factor gauge, Win % donut, Avg win/loss bar
-- [ ] 3.2 Cumulative P&L (green/red area), daily P&L bars, win-% donuts, Journal Score radar
-- [ ] 3.3 Calendar with green/red day cells
+- [x] 3.1 KPI row: Net P&L (with trade count), Expectancy, Profit factor gauge, Win % donut, Avg win/loss bar; plus a strip with Day win %, Max drawdown, Streak, Best/Worst trade
+- [x] 3.2 Journal Score radar, Daily net cumulative P&L (green/red area), Net daily P&L bars (all with hover values)
+- [ ] 3.3 Calendar restyle: green/red day cells, P&L and trade count per day (the existing heatmap calendar is kept for now)
 - [ ] 3.4 Open Positions / Recent Trades tabs
 
 ## Phase 4 to 8
 - [ ] 4 Trade Log + trade detail · [ ] 5 Daily Journal · [ ] 6 Reports · [ ] 7 Strategies · [ ] 8 Deploy to Vercel
+
+## Phase 9: Real Binance sync (agreed: after Phase 3/4 are done)
+- [ ] 9.1 Server endpoint that reads trades with a read-only API key (signed requests, per-symbol time windows)
+- [ ] 9.2 Keys used for one sync and not stored (storing would need encryption at rest)
+- [ ] 9.3 "Sync now" button feeding the existing pairing code
 
 ## Later
 Trade replay, backtesting (FEATURES section E), AI insights, notebook, prop-firm tracking, dashboard widget editing.

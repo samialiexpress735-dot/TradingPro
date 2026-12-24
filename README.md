@@ -49,7 +49,7 @@ See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for step-by-step instructions on:
 
 ## Importing trades from CSV
 
-**Journal → Import CSV** (or **Sync Binance**) auto-detects the file format.
+**Journal → Import CSV** (or **Import Binance**; there is no live account sync yet) auto-detects the file format.
 
 | Source | Export to use |
 |---|---|

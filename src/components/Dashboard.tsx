@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Trade, PerformanceStats, EquityPoint } from '../types/trade';
 import { EquityChart } from './EquityChart';
 import { CalendarHeatmap } from './CalendarHeatmap';
@@ -9,6 +9,10 @@ import { DailyLossLimitState } from '../hooks/useDailyLossLimit';
 import { formatPnL, formatSmartAmount } from '../utils/formatters';
 import { StatCard } from './StatCard';
 import { MarketWatchWidget } from './MarketWatchWidget';
+import { KpiRow } from './dashboard/KpiRow';
+import { CumulativePnlChart, DailyPnlBars, ScoreRadar } from './dashboard/DashboardCharts';
+import { DATE_RANGE_OPTIONS, DateRangeKey, dailySeries, filterTradesByRange, journalScore } from '../utils/dashboardMetrics';
+import { calculateStats } from '../utils/calculations';
 import {
   TrendingUp,
   TrendingDown,
@@ -70,6 +74,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenDepositModal,
 }) => {
   const isNetPositive = stats.netProfit >= 0;
+  // Everything in the KPI row and the P&L charts follows the selected date range
+  const [range, setRange] = useState<DateRangeKey>('all');
+  const rangeTrades = useMemo(() => filterTradesByRange(trades, range), [trades, range]);
+  const rangeStats = useMemo(() => calculateStats(rangeTrades), [rangeTrades]);
+  const series = useMemo(() => dailySeries(rangeTrades), [rangeTrades]);
+  const score = useMemo(() => journalScore(rangeStats), [rangeStats]);
   const recentTrades = trades.slice(0, 5);
   const hasClosed = trades.some((t) => t.status === 'closed');
 
@@ -77,16 +87,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <div className="space-y-5 sm:space-y-7">
       {/* Page header: title on the left, only the actions that are NOT in the main nav on the right */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">Dashboard</h1>
-            <span className="px-2 py-0.5 rounded-full bg-profit-bg text-profit text-[10px] font-mono border border-profit-line font-bold flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-profit-solid animate-pulse" />
-              LIVE
-            </span>
-          </div>
-          <p className="text-xs sm:text-[13px] text-muted mt-1">
-            Realized performance across all accounts and strategies.
+        <div className="flex items-center gap-3 flex-wrap">
+          <label className="sr-only" htmlFor="dashboard-range">Date range</label>
+          <select
+            id="dashboard-range"
+            value={range}
+            onChange={(e) => setRange(e.target.value as DateRangeKey)}
+            className="h-9 pl-3 pr-8 bg-surface border border-line-strong rounded-lg text-xs font-semibold text-ink-soft cursor-pointer hover:bg-sunken"
+          >
+            {DATE_RANGE_OPTIONS.map((o) => (
+              <option key={o.key} value={o.key}>{o.label}</option>
+            ))}
+          </select>
+          <p className="text-xs text-muted">
+            {rangeStats.closedTrades} closed trade{rangeStats.closedTrades === 1 ? '' : 's'} · realized P&amp;L across all accounts
           </p>
         </div>
 
@@ -111,65 +125,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* KPI Cards Ribbon */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3.5">
-        <StatCard
-          label="Net Realized P&L"
-          icon={isNetPositive ? <TrendingUp className="text-profit" /> : <TrendingDown className="text-loss" />}
-          value={`${isNetPositive ? '+' : '-'}$${Math.abs(stats.netProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
-          valueClassName={isNetPositive ? 'text-profit' : 'text-loss'}
-          sub={`Gross: $${formatSmartAmount(stats.grossProfit)} / -$${formatSmartAmount(stats.grossLoss)}`}
-        />
-        <StatCard
-          label="Win Rate"
-          icon={<Award className="text-brand" />}
-          value={`${stats.winRate}%`}
-          sub={
-            <>
-              <span className="text-profit font-semibold">{stats.winningTrades}W</span> •{' '}
-              <span className="text-loss font-semibold">{stats.losingTrades}L</span> •{' '}
-              <span className="text-muted">{stats.breakEvenTrades}BE</span>
-            </>
-          }
-        />
-        <StatCard
-          label="Profit Factor"
-          icon={<Target className="text-brand" />}
-          value={stats.profitFactor}
-          valueClassName="text-brand"
-          sub="Target: > 1.80"
-        />
-        <StatCard
-          label="Avg Expectancy"
-          icon={<Zap className="text-accent" />}
-          value={`${stats.expectancy >= 0 ? '+' : '-'}$${Math.abs(stats.expectancy).toFixed(2)}`}
-          valueClassName={stats.expectancy >= 0 ? 'text-profit' : 'text-loss'}
-          sub="Per Trade Edge"
-        />
-        <StatCard
-          label="Max Drawdown"
-          icon={<AlertTriangle className="text-loss" />}
-          value={`-$${stats.maxDrawdown.toFixed(2)}`}
-          valueClassName="text-loss"
-          sub={`Peak Drop: ${stats.maxDrawdownPct}%`}
-        />
-        <StatCard
-          label="Streak Record"
-          icon={<Sparkles className="text-brand" />}
-          value={
-            <>
-              {stats.currentStreak.count}{' '}
-              <span className={stats.currentStreak.type === 'win' ? 'text-profit' : 'text-loss'}>
-                {stats.currentStreak.type.toUpperCase()}
-              </span>
-            </>
-          }
-          sub={`Best Win: ${stats.largestWinStreak}W`}
-        />
-      </div>
+      <KpiRow stats={rangeStats} series={series} />
 
       {/* Daily loss limit: slim full-width guard rail */}
       {dailyLimit && <DailyLossLimitCard limit={dailyLimit} />}
+
+      {/* Journal score, cumulative P&L and daily P&L for the selected range */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        <section className="lg:col-span-3 bg-surface border border-line rounded-2xl p-5 shadow-xs min-w-0" aria-label="Journal score">
+          <h2 className="text-sm font-bold text-ink mb-2">Journal Score</h2>
+          <ScoreRadar score={score.score} winPct={score.winPct} rrPct={score.rrPct} pfPct={score.pfPct} />
+        </section>
+        <section className="lg:col-span-5 bg-surface border border-line rounded-2xl p-5 shadow-xs min-w-0" aria-label="Daily net cumulative P&L">
+          <h2 className="text-sm font-bold text-ink mb-1">Daily net cumulative P&amp;L</h2>
+          <CumulativePnlChart series={series} />
+        </section>
+        <section className="lg:col-span-4 bg-surface border border-line rounded-2xl p-5 shadow-xs min-w-0" aria-label="Net daily P&L">
+          <h2 className="text-sm font-bold text-ink mb-1">Net daily P&amp;L</h2>
+          <DailyPnlBars series={series} />
+        </section>
+      </div>
 
       {/* Main area: equity curve (wide) beside today's risk + latest executions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
@@ -191,10 +166,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <button
                     onClick={onOpenBinanceSync}
                     className="px-2 py-0.5 text-xs font-bold bg-warn-bg hover:bg-warn-bg text-brand border border-warn-line rounded-lg transition cursor-pointer flex items-center gap-1 shadow-xs shrink-0"
-                    title="Import or sync from Binance"
+                    title="Import your Binance trade history"
                   >
                     <Zap className="w-3 h-3 fill-accent" />
-                    <span>Sync Binance</span>
+                    <span>Import Binance</span>
                   </button>
                 )}
                 <button
@@ -233,7 +208,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         className="px-3 py-1.5 bg-warn-bg hover:bg-warn-bg text-brand text-xs font-bold rounded-lg border border-warn-line transition shadow-xs cursor-pointer flex items-center gap-1"
                       >
                         <Zap className="w-3.5 h-3.5 fill-accent" />
-                        <span>Sync Binance</span>
+                        <span>Import Binance</span>
                       </button>
                     )}
                     {onLoadDemoTrades && (

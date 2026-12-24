@@ -246,7 +246,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                               className="px-4 py-2 bg-warn-bg hover:bg-warn-bg text-brand text-xs font-bold rounded-xl border border-warn-line transition shadow-xs cursor-pointer flex items-center gap-1.5"
                             >
                               <Zap className="w-4 h-4 fill-accent" />
-                              <span>Sync Binance</span>
+                              <span>Import Binance</span>
                             </button>
                           )}
                           <button

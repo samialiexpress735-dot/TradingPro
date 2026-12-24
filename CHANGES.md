@@ -2,6 +2,42 @@
 
 Unzip over the repo root (same folder structure).
 
+## Binance modal: no more fake "API sync"
+Before: the API tab saved only the key text to Supabase, then showed "Background sync is enabled". Nothing in the app used the key. The modal also
+        claimed the key was "Encrypted" and imported new-format files 3 hours off (it never received the time zone from the file name).
+Now:    the API tab says automatic sync is not available yet and points to the CSV tab; no API key is requested, saved or loaded
+        (App.tsx no longer loads one). The modal passes the zone from the file name `(UTC+3)` to the parser, accepts .zip in the file
+        picker, and its wording is accurate. Buttons say "Import Binance" instead of "Sync Binance".
+Note:   the stored column `binance_api_key` is left in the database schema; it is simply no longer written.
+Verified in a browser with the real export: 210 trades, net -$2.49, still present after a reload (signed-out mode).
+Changed: src/components/BinanceSyncModal.tsx, src/utils/binanceParser.ts, src/App.tsx, src/components/Dashboard.tsx,
+         src/components/TradeJournal.tsx, README.md, tests/importers.test.ts, docs/BLUEPRINT.md
+`npm test`: 58 passing. `npx tsc --noEmit`: clean.
+
+## Dashboard rework (TradeZella layout): KPI row, Journal Score, P&L charts, date range
+New KPI row: Net P&L (with closed-trade count), Trade expectancy, Profit factor (green/red gauge), Win % (donut), Avg win/loss (split bar).
+         Max drawdown, streak, best/worst trade and day win % moved into one quiet strip under it (nothing was removed).
+New charts (plain SVG, no new dependency): Journal Score radar, Daily net cumulative P&L (green above zero, red below), Net daily P&L bars.
+         They draw at real container width so labels stay readable, and show values on hover.
+New date range selector (All time, This month, Last 30/90 days, Year to date). It drives the KPI row and these charts;
+         the equity curve, calendar and recent executions are unchanged. A trade counts on the day it closed.
+Journal Score = average of Win %, Avg win/loss (2.0+ = 100) and Profit factor (2.0+ = 100). Our own formula: TradeZella's is not public.
+Removed: the "Dashboard / LIVE" heading inside the page (the header already shows the page title).
+New files:  src/components/dashboard/DashboardCharts.tsx, src/components/dashboard/KpiRow.tsx, src/utils/dashboardMetrics.ts,
+            tests/dashboardMetrics.test.ts
+Changed:    src/components/Dashboard.tsx, docs/BLUEPRINT.md
+`npm test`: 57 passing. `npx tsc --noEmit`: clean.
+
+## TradeZella shell: left sidebar, purple theme
+Sidebar: the top navigation is now a navy left sidebar with an "Add trade" button. Labels follow TradeZella: Daily Journal (daily review),
+         Trade Log (journal), Reports (analytics), Strategies (playbook); Tools group: Risk Sizer, Pre-trade Checklist, Market News.
+         Tab ids and all page logic are unchanged. Below 1024px the old menu panel is used.
+Theme:   brand colors changed in src/index.css only (components use tokens): purple brand, soft grey canvas, teal-green profit, coral loss.
+         Dark mode keeps working. Added --sidebar tokens.
+Header:  slim bar with page title and the existing balance / theme / install / account controls. The page's own "Dashboard" heading
+         still shows below it; it is reworked with the dashboard in Phase 3.
+Changed: src/components/Navbar.tsx, src/index.css, src/App.tsx, docs/BLUEPRINT.md
+
 ## Ticker bar -> Market Watch widget, AdSense removed
 Ticker:  the top price bar (MarketPulseBar) is gone from App.tsx. New src/components/MarketWatchWidget.tsx on the dashboard shows the
          same prices as a card. TradeZella has no ticker bar; its dashboard is made of widgets.

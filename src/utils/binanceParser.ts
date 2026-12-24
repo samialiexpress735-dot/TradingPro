@@ -56,9 +56,11 @@ export function parseBinanceCsv(
   csvContent: string,
   existingTrades: Trade[] = [],
   defaultStrategy: string = 'Binance Execution',
-  timezone: BinanceTimezone = 'local'
+  timezone: BinanceTimezone = 'local',
+  /** Hours from UTC named in the export's file name, e.g. 3 for "(UTC+3)". See detectFileUtcOffset. */
+  sourceUtcOffsetHours?: number
 ): BinanceParsedResult {
-  const res = parseBinanceExport(csvContent, { timezone, strategy: defaultStrategy });
+  const res = parseBinanceExport(csvContent, { timezone, strategy: defaultStrategy, sourceUtcOffsetHours });
   const isDup = buildDuplicateChecker(existingTrades);
   const fresh = res.trades.filter((t) => !isDup(t));
 

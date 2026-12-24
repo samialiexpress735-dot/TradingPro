@@ -1,4 +1,5 @@
-import { readCsvFile } from '../utils/csvCore';
+import { readCsvFileWithName } from '../utils/csvCore';
+import { detectFileUtcOffset } from '../utils/csvParsers';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -26,7 +27,6 @@ import {
   SAMPLE_BINANCE_SPOT_CSV,
   SAMPLE_BINANCE_FUTURES_CSV,
 } from '../utils/binanceParser';
-import { saveUserSettings } from '../lib/supabase';
 import { formatPrice, formatQuantity, formatPnL } from '../utils/formatters';
 
 interface BinanceSyncModalProps {
@@ -35,7 +35,6 @@ interface BinanceSyncModalProps {
   onImportTrades: (newTrades: Trade[]) => Promise<void> | void;
   existingTrades: Trade[];
   userId?: string;
-  initialApiKey?: string;
 }
 
 export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
@@ -43,10 +42,9 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
   onClose,
   onImportTrades,
   existingTrades,
-  userId,
-  initialApiKey = '',
 }) => {
   const [activeTab, setActiveTab] = useState<'csv' | 'api'>('csv');
+  const [fileName, setFileName] = useState('');
   const [dragActive, setDragActive] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [parsedResult, setParsedResult] = useState<BinanceParsedResult | null>(null);
@@ -55,24 +53,15 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // API Sync State
-  const [apiKey, setApiKey] = useState(initialApiKey);
-  const [apiSecret, setApiSecret] = useState('');
-  const [apiTesting, setApiTesting] = useState(false);
-
-  useEffect(() => {
-    if (initialApiKey) setApiKey(initialApiKey);
-  }, [initialApiKey]);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  const handleProcessCsv = (content: string) => {
+  const handleProcessCsv = (content: string, name: string = fileName) => {
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = parseBinanceCsv(content, existingTrades, selectedStrategy);
+      const res = parseBinanceCsv(content, existingTrades, selectedStrategy, 'local', detectFileUtcOffset(name) ?? undefined);
       if (res.error) {
         setErrorMsg(res.error);
         setParsedResult(null);
@@ -99,9 +88,10 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
   const handleFile = async (file: File | undefined | null) => {
     if (!file) return;
     try {
-      const text = await readCsvFile(file);
+      const { text, name } = await readCsvFileWithName(file);
+      setFileName(name);
       setCsvText(text);
-      handleProcessCsv(text);
+      handleProcessCsv(text, name);
     } catch (err) {
       setParsedResult(null);
       setSuccessMsg(null);
@@ -124,8 +114,9 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
 
   const handleLoadSample = (type: 'spot' | 'futures') => {
     const sample = type === 'spot' ? SAMPLE_BINANCE_SPOT_CSV : SAMPLE_BINANCE_FUTURES_CSV;
+    setFileName('');
     setCsvText(sample);
-    handleProcessCsv(sample);
+    handleProcessCsv(sample, '');
   };
 
   const handleConfirmImport = async () => {
@@ -148,17 +139,6 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
     }
   };
 
-  const handleSaveApiKeys = () => {
-    if (apiKey && userId) {
-      saveUserSettings(userId, { binanceApiKey: apiKey.trim() });
-    }
-    setApiTesting(true);
-    setTimeout(() => {
-      setApiTesting(false);
-      setSuccessMsg('Read-only API key saved to your Supabase account settings. Background sync is enabled.');
-    }, 800);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-fade-in">
       <div className="bg-surface-alt border border-line-brand rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
@@ -179,7 +159,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-muted line-clamp-1">
-                Automated trade import with Satoshi precision and Supabase cloud sync
+                Import your Binance trade history (CSV or zip) with 8-decimal precision
               </p>
             </div>
           </div>
@@ -196,7 +176,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
         <div className="bg-sunken/70 px-4 sm:px-6 py-2 border-b border-line-strong flex items-center justify-between text-[11px] text-brand">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#16a34a] shrink-0" />
-            <span className="font-medium line-clamp-1 sm:line-clamp-none">Client-Side Secure: Encrypted &amp; stored directly in your Supabase account.</span>
+            <span className="font-medium line-clamp-1 sm:line-clamp-none">Your file is read in your browser. Trades are saved to your journal only when you press Import.</span>
           </div>
           <span className="font-mono font-bold hidden sm:inline text-ink shrink-0 ml-2">
             {existingTrades.length} Trades
@@ -228,7 +208,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
               }`}
             >
               <Key className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent shrink-0" />
-              <span className="truncate">API Sync</span>
+              <span className="truncate">API sync (soon)</span>
             </button>
           </div>
         </div>
@@ -270,7 +250,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,.txt"
+                  accept=".csv,.txt,.tsv,.zip,text/csv,application/zip"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -282,7 +262,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
                     Drop your Binance export file here, or click to browse
                   </h4>
                   <p className="text-xs text-muted mt-1">
-                    Supports <strong>Binance Spot Trade History</strong> and <strong>USDT-M Futures Order History</strong> (.csv)
+                    Supports <strong>Binance Spot Trade History</strong> and <strong>USDT-M Futures Order History</strong> (.csv or .zip)
                   </p>
                 </div>
               </div>
@@ -402,73 +382,29 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
               )}
             </>
           ) : (
-            /* Binance API Sync Tab */
+            /* API sync: not built yet, so this tab says so instead of pretending */
             <div className="space-y-4">
               <div className="p-4 bg-warn-bg-soft border border-warn-line rounded-2xl flex items-start gap-3">
                 <Info className="w-5 h-5 text-[#ca8a04] shrink-0 mt-0.5" />
-                <div className="text-xs text-brand space-y-1">
-                  <h4 className="font-bold text-sm text-brand">Read-Only API Key Guide</h4>
+                <div className="text-xs text-brand space-y-2">
+                  <h4 className="font-bold text-sm text-brand">Automatic sync is not available yet</h4>
                   <p>
-                    For your security, create a Binance API Key with <strong>Read-Only</strong> permissions only.
-                    <strong> Never enable Withdrawals or Margin Transfer.</strong>
+                    There is no connection to your Binance account. Nothing here reads your trades, and no API key is asked for or saved.
                   </p>
-                  <a
-                    href="https://www.binance.com/en/my/settings/api-management"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-brand hover:underline pt-1"
-                  >
-                    <span>Open Binance API Management</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <p>
+                    To bring your trades in today, export your trade history from Binance (Spot or USDⓈ-M Futures, under Orders, Trade History)
+                    and drop the file on the <strong>CSV Import</strong> tab. The <strong>.zip</strong> Binance gives you works as it is.
+                  </p>
                 </div>
               </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-ink-soft mb-1">
-                    Binance API Key (Read-Only)
-                  </label>
-                  <input
-                    type="text"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="e.g. vmPUZE6mv9SD5VNHk4HlWFsOr6aKE2zvsw0MuIgwCIPy6utIco14y7Ju91duEh8A"
-                    className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-xs font-mono text-ink focus:outline-none focus:border-brand"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink-soft mb-1">
-                    Binance Secret Key (Stored locally in browser session)
-                  </label>
-                  <input
-                    type="password"
-                    value={apiSecret}
-                    onChange={(e) => setApiSecret(e.target.value)}
-                    placeholder="••••••••••••••••••••••••••••••••••••••••"
-                    className="w-full bg-surface border border-line rounded-xl px-4 py-2.5 text-xs font-mono text-ink focus:outline-none focus:border-brand"
-                  />
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={handleSaveApiKeys}
-                    disabled={!apiKey || apiTesting}
-                    className="px-5 py-2.5 bg-brand-solid hover:bg-brand-solid-hover text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-50"
-                  >
-                    {apiTesting ? (
-                      <span>Connecting to Binance...</span>
-                    ) : (
-                      <>
-                        <Zap className="w-4 h-4" />
-                        <span>Save API Connection &amp; Sync</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('csv')}
+                className="px-5 py-2.5 bg-brand-solid hover:bg-brand-solid-hover text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-2"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Go to CSV import</span>
+              </button>
             </div>
           )}
         </div>
@@ -491,7 +427,7 @@ export const BinanceSyncModal: React.FC<BinanceSyncModalProps> = ({
               className="px-5 py-2.5 bg-brand-solid hover:bg-brand-solid-hover text-white text-xs font-bold rounded-xl transition shadow-md cursor-pointer flex items-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? (
-                <span>Syncing with Supabase...</span>
+                <span>Saving trades...</span>
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />

@@ -298,3 +298,14 @@ test('a zip with no csv inside is still rejected like an Excel workbook', async 
   const zip = zipSync({ '[Content_Types].xml': strToU8('<x/>') });
   await assert.rejects(() => readCsvFileWithName(new File([zip as BlobPart], 'book.xlsx')), CsvFileError);
 });
+
+test('parseBinanceCsv (used by the Binance modal) applies the file-name time zone', async () => {
+  const { parseBinanceCsv } = await import('../src/utils/binanceParser');
+  const csv = fx('futures_time_column.csv');
+  const shifted = parseBinanceCsv(csv, [], 'Binance Execution', 'utc', 3);
+  assert.equal(shifted.error, undefined);
+  assert.equal(shifted.trades.find((t) => t.symbol === 'AAAUSDT.P')!.time, '07:00'); // 10:00 at UTC+3
+  const plain = parseBinanceCsv(csv, [], 'Binance Execution', 'utc');
+  assert.equal(plain.trades.find((t) => t.symbol === 'AAAUSDT.P')!.time, '10:00');
+  assert.ok(plain.warnings.some((w) => /assumed to be UTC/.test(w)));
+});
