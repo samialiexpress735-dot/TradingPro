@@ -2,6 +2,14 @@
 
 Unzip over the repo root (same folder structure).
 
+## Restyle pass: Reports and Strategies
+Daily Journal needed no change (it already follows the theme).
+Reports:    one money format everywhere (sign first, two decimals): was "$-154.5", "+$4,410.3", "+$7". The big title card is now a one-line note,
+            because the header already shows "Reports".
+Strategies: profit factor shows "∞" for a setup with no losing trades (it showed "99"); net P&L uses the same format as the rest.
+Changed:    src/components/AnalyticsView.tsx, src/components/StrategyPlaybook.tsx, docs/BLUEPRINT.md
+`npm test`: 60 passing. `npx tsc --noEmit`: clean.
+
 ## Trade Log: imported trades stop pretending to be reviewed
 Problem: every imported trade was shown as "Disciplined", "Followed Plan", rated 3/5, with a stop loss and target equal to the entry price,
          and 0R. None of that is in a broker export. It also made Reports say "Flawless execution!".

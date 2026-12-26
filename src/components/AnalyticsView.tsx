@@ -1,3 +1,4 @@
+import { formatPnL } from '../utils/formatters';
 import React, { useMemo } from 'react';
 import { Trade, PerformanceStats } from '../types/trade';
 import { calculateDisciplineMetrics } from '../utils/calculations';
@@ -110,19 +111,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-surface border border-line rounded-3xl p-6 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-sunken text-brand rounded-2xl border border-line-brand">
-            <BarChart2 className="w-6 h-6" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-ink tracking-tight">Advanced Quantitative Analytics</h2>
-            <p className="text-xs text-muted mt-0.5">
-              Identify behavioral leaks, mistake costs, session edges, risk asymmetry, and disciplined alpha.
-            </p>
-          </div>
-        </div>
-      </div>
+      <p className="text-sm text-muted">
+        Behavioral leaks, mistake costs, session edges, risk asymmetry and disciplined alpha. Realized trades only.
+      </p>
 
       {/* Row 1: Cost of Mistakes & Disciplined Alpha Engine */}
       <div className="bg-surface border border-line rounded-3xl p-6 shadow-xs space-y-5">
@@ -348,7 +339,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
                       isGood ? 'text-profit' : 'text-loss'
                     }`}
                   >
-                    {isGood ? '+' : ''}${item.netPnl.toLocaleString()}
+                    {formatPnL(item.netPnl)}
                   </div>
                 </div>
               </div>
@@ -382,7 +373,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
                       item.netPnl >= 0 ? 'text-profit' : 'text-loss'
                     }`}
                   >
-                    {item.netPnl >= 0 ? '+' : '-'}${Math.abs(item.netPnl).toLocaleString()}
+                    {formatPnL(item.netPnl)}
                   </span>
                 </div>
               </div>
@@ -413,7 +404,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, stats }) =
                       item.netPnl >= 0 ? 'text-profit' : 'text-loss'
                     }`}
                   >
-                    {item.netPnl >= 0 ? '+' : '-'}${Math.abs(item.netPnl).toLocaleString()}
+                    {formatPnL(item.netPnl)}
                   </span>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { formatPnL } from '../utils/formatters';
 import React, { useState, useMemo } from 'react';
 import { Strategy, Trade } from '../types/trade';
 import {
@@ -183,7 +184,7 @@ export const StrategyPlaybook: React.FC<StrategyPlaybookProps> = ({
                       <div>
                         <span className="text-faint block text-[9px] uppercase font-sans">Net P&amp;L</span>
                         <span className={`font-bold ${stats.netPnl >= 0 ? 'text-profit' : 'text-loss'}`}>
-                          {stats.netPnl >= 0 ? '+' : '-'}${Math.abs(stats.netPnl).toLocaleString()}
+                          {formatPnL(stats.netPnl)}
                         </span>
                       </div>
                       <div>
@@ -192,7 +193,7 @@ export const StrategyPlaybook: React.FC<StrategyPlaybookProps> = ({
                       </div>
                       <div>
                         <span className="text-faint block text-[9px] uppercase font-sans">Profit Factor</span>
-                        <span className="text-brand font-bold">{stats.profitFactor}</span>
+                        <span className="text-brand font-bold">{stats.profitFactor >= 99 ? '∞' : stats.profitFactor}</span>
                       </div>
                     </div>
                   )}
@@ -258,7 +259,7 @@ export const StrategyPlaybook: React.FC<StrategyPlaybookProps> = ({
                 <div className="p-3 bg-surface-alt rounded-xl border border-line-soft">
                   <span className="text-[10px] text-faint uppercase font-sans block">Profit Factor</span>
                   <span className="text-base font-mono font-bold text-brand">
-                    {activeStats?.profitFactor || 0}
+                    {activeStats && activeStats.profitFactor >= 99 ? '∞' : activeStats?.profitFactor || 0}
                   </span>
                 </div>
 

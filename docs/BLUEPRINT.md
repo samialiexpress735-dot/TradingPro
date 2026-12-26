@@ -69,8 +69,13 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [x] 4.3 Trade detail: the expandable row (notes, stop, target, size, fees, rule adherence, rating) is kept; editing a trade marks it reviewed
 - [ ] 4.4 Chart with entry/exit markers: needs price history (a market-data source), not planned yet
 
-## Phase 5 to 8
-- [ ] 5 Daily Journal restyle · [ ] 6 Reports restyle · [ ] 7 Strategies restyle · [ ] 8 Deploy to Vercel
+## Phase 5 to 7: Restyle of the other pages
+- [x] 5 Daily Journal: already matches the new theme; no change needed (prep + end-of-day review, date picker, archive)
+- [x] 6 Reports: money shown one way everywhere (+$4,410.30, -$154.50), page header slimmed to a one-line note
+- [x] 7 Strategies: profit factor shows ∞ instead of 99 when a setup has no losing trades; net P&L formatted like the rest
+
+## Phase 8: Ship
+- [ ] 8 Deploy to Vercel with Supabase env vars, smoke test (needs your Vercel and Supabase accounts)
 
 ## Phase 9: Real Binance sync (agreed: after Phase 3/4 are done)
 - [ ] 9.1 Server endpoint that reads trades with a read-only API key (signed requests, per-symbol time windows)
