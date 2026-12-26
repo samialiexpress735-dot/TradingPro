@@ -77,6 +77,16 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 ## Phase 8: Ship
 - [ ] 8 Deploy to Vercel with Supabase env vars, smoke test (needs your Vercel and Supabase accounts)
 
+## Phase 10: Monthly targets (requested)
+- [x] 10.1 One target per month (dollar or percent); percent targets freeze the capital they were set against
+- [x] 10.2 Month switching removed from the card; it always shows the current month
+- [x] 10.3 "Past targets" button: every month with a target, newest first, with P&L, progress and Achieved / Missed / In progress
+- [~] 10.4 Needs `monthly_targets` column in Supabase (see CHANGES.md); works without it via browser storage
+
+## Phase 11: Friends, sharing and contests (requested, see `docs/SOCIAL_PLAN.md`)
+- [ ] 11.1 Profiles and friend requests · [ ] 11.2 Share trades and strategies with performance · [ ] 11.3 Share a month
+- [ ] 11.4 Friends-only contests (self-reported) · [ ] 11.5 Verified contests (needs Phase 9)
+
 ## Phase 9: Real Binance sync (agreed: after Phase 3/4 are done)
 - [ ] 9.1 Server endpoint that reads trades with a read-only API key (signed requests, per-symbol time windows)
 - [ ] 9.2 Keys used for one sync and not stored (storing would need encryption at rest)

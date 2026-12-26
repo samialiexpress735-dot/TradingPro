@@ -74,6 +74,8 @@ ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS risk_per_trade_pct NUM
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS theme TEXT DEFAULT 'light';
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_target_amount NUMERIC DEFAULT 2500.00;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_target_type TEXT DEFAULT 'dollar';
+-- one target per month, e.g. {"2026-12": {"amount": 2500, "type": "dollar"}}
+ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_targets JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS binance_api_key TEXT;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS capital_adjustments JSONB DEFAULT '[]'::JSONB;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS google_site_verification TEXT;

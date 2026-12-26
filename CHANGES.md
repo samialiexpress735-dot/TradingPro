@@ -2,6 +2,23 @@
 
 Unzip over the repo root (same folder structure).
 
+## Monthly target: one per month, no month switching, "Past targets"
+Before: one amount for every month (default $2,500), plus arrows to browse months.
+Now:    each month has its own target (dollar or percent). The card always shows the current month. A month without a target says so and offers
+        "Set target for <month>". A new "Past targets" button opens a list of every month that has a target, newest first: realized P&L, % of
+        target, trade count, win rate and a status (Achieved, Missed, In progress, Upcoming), with a summary of how many past months hit their goal.
+        A percent target keeps the capital it was set against, so its dollar amount does not change later.
+        P&L counts on the day a trade closed (before: the day it opened).
+        Your old single target is NOT carried over (it was often just the $2,500 default). Set this month's target once.
+Storage: browser copy (works signed out), plus your account / the guest profile on the server.
+DATABASE (only if you use Supabase): run once in the SQL editor (also in supabase-schema.sql):
+             ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_targets JSONB DEFAULT '{}'::jsonb;
+        Until then everything else still saves; targets stay in the browser copy.
+New files: src/utils/monthlyTargets.ts, src/components/MonthlyTargetHistory.tsx, tests/monthlyTargets.test.ts, docs/SOCIAL_PLAN.md
+Changed:   src/components/MonthlyTargetTracker.tsx, src/components/Dashboard.tsx, src/App.tsx, src/lib/supabase.ts, server.ts,
+           supabase-schema.sql, docs/BLUEPRINT.md
+`npm test`: 66 passing. `npx tsc --noEmit`: clean.
+
 ## Restyle pass: Reports and Strategies
 Daily Journal needed no change (it already follows the theme).
 Reports:    one money format everywhere (sign first, two decimals): was "$-154.5", "+$4,410.3", "+$7". The big title card is now a one-line note,

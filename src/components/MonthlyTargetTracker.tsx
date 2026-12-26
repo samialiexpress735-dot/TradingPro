@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Trade } from '../types/trade';
 import { formatPnL, formatPrice, formatSmartAmount } from '../utils/formatters';
-import { saveUserSettings } from '../lib/supabase';
+import { MonthlyTargetHistory } from './MonthlyTargetHistory';
+import { MonthlyTargets, TargetType, makeTarget, monthLabel, monthStats, targetInDollars } from '../utils/monthlyTargets';
 import confetti from 'canvas-confetti';
 import {
   Target,
@@ -13,8 +14,7 @@ import {
   Edit2,
   Check,
   X,
-  ChevronLeft,
-  ChevronRight,
+  History,
   Flame,
   Clock,
   DollarSign,
@@ -25,146 +25,66 @@ import {
 interface MonthlyTargetTrackerProps {
   trades: Trade[];
   startingBalance: number;
-  userId?: string;
-  initialTargetAmount?: number;
-  initialTargetType?: 'dollar' | 'percent';
-  onTargetChange?: (type: 'dollar' | 'percent', val: number) => void;
+  /** Targets by month ("YYYY-MM"). Each month has its own; months without one have none. */
+  targets: MonthlyTargets;
+  onTargetsChange: (next: MonthlyTargets) => void;
 }
 
-export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
-  trades,
-  startingBalance,
-  userId,
-  initialTargetAmount = 2500,
-  initialTargetType = 'dollar',
-  onTargetChange,
-}) => {
-  // Current active calendar month format 'YYYY-MM'
+export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({ trades, startingBalance, targets, onTargetsChange }) => {
+  // This card always shows the current month. Earlier months are in "Past targets".
   const today = useMemo(() => new Date(), []);
-  const defaultMonthStr = useMemo(() => {
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
-  }, [today]);
-
-  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonthStr);
+  const selectedMonth = useMemo(() => `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`, [today]);
   const celebratedMonthsRef = useRef<Set<string>>(new Set());
 
-  // Target Configuration: mode ('dollar' or 'percent') and value stored in Supabase
-  const [targetType, setTargetType] = useState<'dollar' | 'percent'>(initialTargetType);
-  const [targetValue, setTargetValue] = useState<number>(initialTargetAmount);
+  const current = targets[selectedMonth];
+  const hasTarget = !!current;
+  const targetType: TargetType = current?.type ?? 'dollar';
+  const targetValue = current?.amount ?? 0;
+  const capitalBase = startingBalance > 0 ? startingBalance : 25000;
 
-  // Sync when initial values change from Supabase
-  useEffect(() => {
-    if (initialTargetType) setTargetType(initialTargetType);
-    if (initialTargetAmount) setTargetValue(initialTargetAmount);
-  }, [initialTargetType, initialTargetAmount]);
-
+  const [showHistory, setShowHistory] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [tempType, setTempType] = useState<'dollar' | 'percent'>(targetType);
-  const [tempValue, setTempValue] = useState<string>(String(targetValue));
+  const [tempType, setTempType] = useState<TargetType>(targetType);
+  const [tempValue, setTempValue] = useState<string>(hasTarget ? String(targetValue) : '');
 
-  // Save changes directly to Supabase
-  const handleSaveTarget = () => {
-    const num = parseFloat(tempValue);
-    if (!isNaN(num) && num > 0) {
-      setTargetType(tempType);
-      setTargetValue(num);
-      setIsEditing(false);
-      if (onTargetChange) {
-        onTargetChange(tempType, num);
-      }
-      if (userId) {
-        saveUserSettings(userId, {
-          monthlyTargetAmount: num,
-          monthlyTargetType: tempType,
-        });
-      }
-    }
+  const openEditor = () => {
+    setTempType(targetType);
+    setTempValue(hasTarget ? String(targetValue) : '');
+    setIsEditing(true);
   };
 
-  // Quick preset target select
-  const handleSelectPreset = (type: 'dollar' | 'percent', val: number) => {
+  // Saves the target for THIS month only
+  const saveTarget = (type: TargetType, val: number) => {
+    onTargetsChange({ ...targets, [selectedMonth]: makeTarget(type, val, capitalBase) });
     setTempType(type);
     setTempValue(String(val));
-    setTargetType(type);
-    setTargetValue(val);
     setIsEditing(false);
-    if (onTargetChange) {
-      onTargetChange(type, val);
-    }
-    if (userId) {
-      saveUserSettings(userId, {
-        monthlyTargetAmount: val,
-        monthlyTargetType: type,
-      });
-    }
   };
 
-  // Month navigation
-  const handlePrevMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const prevDate = new Date(y, m - 2, 1);
-    const newY = prevDate.getFullYear();
-    const newM = String(prevDate.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${newY}-${newM}`);
+  const handleSaveTarget = () => {
+    const num = parseFloat(tempValue);
+    if (!isNaN(num) && num > 0) saveTarget(tempType, num);
   };
 
-  const handleNextMonth = () => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const nextDate = new Date(y, m, 1);
-    const newY = nextDate.getFullYear();
-    const newM = String(nextDate.getMonth() + 1).padStart(2, '0');
-    setSelectedMonth(`${newY}-${newM}`);
-  };
+  const handleSelectPreset = (type: TargetType, val: number) => saveTarget(type, val);
 
-  const handleResetToCurrentMonth = () => {
-    setSelectedMonth(defaultMonthStr);
-  };
+  const monthDisplayLabel = monthLabel(selectedMonth);
+  const isCurrentMonth = true;
 
-  // Month Name Display (e.g. "November 2026")
-  const monthDisplayLabel = useMemo(() => {
-    const [y, m] = selectedMonth.split('-').map(Number);
-    const d = new Date(y, m - 1, 1);
-    return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  }, [selectedMonth]);
-
-  const isCurrentMonth = selectedMonth === defaultMonthStr;
-
-  // Filter trades for the selected month
-  const monthTrades = useMemo(() => {
-    return trades.filter((t) => t.date && t.date.startsWith(selectedMonth));
-  }, [trades, selectedMonth]);
-
-  const closedTrades = useMemo(() => {
-    return monthTrades.filter((t) => t.status === 'closed');
-  }, [monthTrades]);
-
-  // Realized Net P&L for this month
-  const monthNetPnL = useMemo(() => {
-    return closedTrades.reduce((acc, t) => acc + (t.netPnl || 0), 0);
-  }, [closedTrades]);
+  const monthTrades = useMemo(() => trades.filter((t) => t.status === 'closed'), [trades]);
+  const closedTrades = useMemo(
+    () => monthTrades.filter((t) => (t.exitDate || t.date || '').startsWith(selectedMonth)),
+    [monthTrades, selectedMonth]
+  );
+  const monthNetPnL = useMemo(() => monthStats(trades, selectedMonth).pnl, [trades, selectedMonth]);
 
   // Month stats
   const winningTrades = closedTrades.filter((t) => t.outcome === 'win').length;
   const losingTrades = closedTrades.filter((t) => t.outcome === 'loss').length;
   const winRate = closedTrades.length > 0 ? ((winningTrades / closedTrades.length) * 100).toFixed(1) : '0.0';
 
-  // Effective dollar target
-  const effectiveTargetDollar = useMemo(() => {
-    if (targetType === 'percent') {
-      const base = startingBalance > 0 ? startingBalance : 25000;
-      return (base * targetValue) / 100;
-    }
-    return targetValue;
-  }, [targetType, targetValue, startingBalance]);
-
-  // Target percent of starting balance
-  const effectiveTargetPct = useMemo(() => {
-    if (targetType === 'percent') return targetValue;
-    const base = startingBalance > 0 ? startingBalance : 25000;
-    return (targetValue / base) * 100;
-  }, [targetType, targetValue, startingBalance]);
+  const effectiveTargetDollar = current ? targetInDollars(current) : 0;
+  const effectiveTargetPct = current ? (current.type === 'percent' ? current.amount : (current.amount / capitalBase) * 100) : 0;
 
   // Progress metrics
   const progressPercent = useMemo(() => {
@@ -173,7 +93,7 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
   }, [monthNetPnL, effectiveTargetDollar]);
 
   const progressCapped = Math.min(100, Math.max(0, progressPercent));
-  const isTargetAchieved = monthNetPnL >= effectiveTargetDollar && effectiveTargetDollar > 0;
+  const isTargetAchieved = hasTarget && monthNetPnL >= effectiveTargetDollar && effectiveTargetDollar > 0;
   const remainingDollar = Math.max(0, effectiveTargetDollar - monthNetPnL);
 
   // Time remaining in month
@@ -220,7 +140,9 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
               <h3 className="text-xs sm:text-sm font-bold text-ink uppercase tracking-wider">
                 Monthly P&amp;L Target
               </h3>
-              {isTargetAchieved ? (
+              {!hasTarget ? (
+                <span className="px-2 py-0.5 rounded-full bg-surface-alt text-muted text-[10px] font-mono font-bold border border-line shrink-0">NO TARGET</span>
+              ) : isTargetAchieved ? (
                 <span className="px-2 py-0.5 rounded-full bg-profit-bg text-profit text-[10px] font-mono font-bold border border-profit-line flex items-center gap-1 shrink-0">
                   <CheckCircle2 className="w-3 h-3 text-profit" />
                   <span>ACHIEVED</span>
@@ -241,64 +163,37 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
           </div>
         </div>
 
-        {/* Month Navigation & Edit Target Action */}
-        <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap w-full sm:w-auto pt-1 sm:pt-0">
-          {/* Month Switcher */}
-          <div className="flex items-center bg-surface-alt border border-line rounded-xl p-0.5 text-xs font-mono flex-1 sm:flex-initial justify-between sm:justify-start">
+        {/* Edit this month's target, or look at earlier months */}
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto pt-1 sm:pt-0">
+          <span className="px-2.5 py-1.5 text-xs font-semibold text-ink-soft bg-surface-alt border border-line rounded-xl">{monthDisplayLabel}</span>
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="px-3 py-1.5 bg-surface hover:bg-sunken text-ink-soft border border-line rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <History className="w-3 h-3" />
+            <span>Past targets</span>
+          </button>
+          {!isEditing ? (
             <button
-              onClick={handlePrevMonth}
-              className="p-1.5 text-muted hover:text-ink hover:bg-sunken-strong rounded-lg transition cursor-pointer"
-              title="Previous Month"
-              aria-label="Previous Month"
+              type="button"
+              onClick={openEditor}
+              className="px-3 py-1.5 bg-surface-alt hover:bg-sunken text-brand border border-line-brand rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <Edit2 className="w-3 h-3 text-brand" />
+              <span>{hasTarget ? 'Edit target' : 'Set target'}</span>
             </button>
-            <span className="px-2 py-1 text-xs font-semibold text-ink text-center truncate">
-              {monthDisplayLabel}
-            </span>
+          ) : (
             <button
-              onClick={handleNextMonth}
-              className="p-1.5 text-muted hover:text-ink hover:bg-sunken-strong rounded-lg transition cursor-pointer"
-              title="Next Month"
-              aria-label="Next Month"
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="p-1.5 text-muted hover:text-ink bg-surface-alt rounded-xl border border-line transition cursor-pointer shrink-0"
+              title="Cancel"
+              aria-label="Cancel"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {!isCurrentMonth && (
-              <button
-                onClick={handleResetToCurrentMonth}
-                className="px-2.5 py-1.5 text-[11px] font-mono text-brand bg-sunken hover:bg-line border border-line-brand rounded-xl transition cursor-pointer shrink-0"
-              >
-                Current
-              </button>
-            )}
-
-            {/* Edit Target Button */}
-            {!isEditing ? (
-              <button
-                onClick={() => {
-                  setTempType(targetType);
-                  setTempValue(String(targetValue));
-                  setIsEditing(true);
-                }}
-                className="px-3 py-1.5 bg-surface-alt hover:bg-sunken text-brand border border-line-brand rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
-              >
-                <Edit2 className="w-3 h-3 text-brand" />
-                <span>Set Target</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setIsEditing(false)}
-                className="p-1.5 text-muted hover:text-ink bg-surface-alt rounded-xl border border-line transition cursor-pointer shrink-0"
-                title="Cancel Edit"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
@@ -308,7 +203,7 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="font-bold text-ink-soft flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-brand" />
-              <span>Define Monthly Target Benchmark</span>
+              <span>Target for {monthDisplayLabel}</span>
             </span>
             <span className="text-faint font-mono text-[11px]">
               Base Balance: ${startingBalance.toLocaleString()}
@@ -409,6 +304,27 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
         </div>
       )}
 
+      {!hasTarget && !isEditing && (
+        <div className="p-4 bg-surface-alt border border-line-soft rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-ink">No target set for {monthDisplayLabel}</p>
+            <p className="text-xs text-muted mt-0.5">
+              Each month has its own target. So far this month: <strong className={monthNetPnL >= 0 ? 'text-profit' : 'text-loss'}>{formatPnL(monthNetPnL)}</strong> from{' '}
+              {closedTrades.length} closed trade{closedTrades.length === 1 ? '' : 's'}.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openEditor}
+            className="px-3.5 py-2 bg-brand-solid hover:bg-brand-solid-hover text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0"
+          >
+            Set target for {monthDisplayLabel}
+          </button>
+        </div>
+      )}
+
+      {hasTarget && (
+        <>
       {/* Progress Bar & Numerical Target Gauge */}
       <div className="space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 text-xs">
@@ -516,6 +432,10 @@ export const MonthlyTargetTracker: React.FC<MonthlyTargetTrackerProps> = ({
           </span>
         </div>
       </div>
+        </>
+      )}
+
+      <MonthlyTargetHistory open={showHistory} onClose={() => setShowHistory(false)} targets={targets} trades={trades} />
     </div>
   );
 };

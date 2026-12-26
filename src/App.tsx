@@ -25,6 +25,7 @@ import {
   UserSettings,
 } from './lib/supabase';
 import { Navbar } from './components/Navbar';
+import { MonthlyTargets, loadLocalTargets, sanitizeTargets, saveLocalTargets } from './utils/monthlyTargets';
 import { Dashboard } from './components/Dashboard';
 import { TradeJournal } from './components/TradeJournal';
 import { RiskCalculator } from './components/RiskCalculator';
@@ -115,8 +116,8 @@ export default function App() {
   const [strategies, setStrategies] = useState<Strategy[]>(INITIAL_STRATEGIES);
 
   // Monthly P&L Target Tracker state (stored in Supabase public.user_settings)
-  const [monthlyTargetAmount, setMonthlyTargetAmount] = useState<number>(2500);
-  const [monthlyTargetType, setMonthlyTargetType] = useState<'dollar' | 'percent'>('dollar');
+  // One target per month, keyed "YYYY-MM"
+  const [monthlyTargets, setMonthlyTargets] = useState<MonthlyTargets>(() => loadLocalTargets());
 
   // Modals state
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
@@ -151,11 +152,10 @@ export default function App() {
     if (settings.startingBalance !== undefined && settings.startingBalance !== null) {
       setStartingBalance(settings.startingBalance);
     }
-    if (settings.monthlyTargetAmount !== undefined && settings.monthlyTargetAmount !== null) {
-      setMonthlyTargetAmount(settings.monthlyTargetAmount);
-    }
-    if (settings.monthlyTargetType) {
-      setMonthlyTargetType(settings.monthlyTargetType);
+    const savedTargets = sanitizeTargets(settings.monthlyTargets);
+    if (Object.keys(savedTargets).length > 0) {
+      setMonthlyTargets(savedTargets);
+      saveLocalTargets(savedTargets);
     }
     if (settings.capitalTransactions && Array.isArray(settings.capitalTransactions)) {
       setCapitalTransactions(settings.capitalTransactions);
@@ -656,16 +656,13 @@ export default function App() {
     }
   };
 
-  // Monthly P&L Target handler
-  const handleTargetChange = (type: 'dollar' | 'percent', val: number) => {
-    setMonthlyTargetType(type);
-    setMonthlyTargetAmount(val);
-    if (user?.id) {
-      saveUserSettings(user.id, {
-        monthlyTargetType: type,
-        monthlyTargetAmount: val,
-      }).catch((e) => console.error('Failed to save monthly target to Supabase:', e));
-    }
+  // Monthly P&L targets: saved in the browser, and in the account (or the guest profile) so they follow you
+  const handleTargetsChange = (next: MonthlyTargets) => {
+    setMonthlyTargets(next);
+    saveLocalTargets(next);
+    saveUserSettings(user?.id ?? 'default_guest', { monthlyTargets: next }).catch((e) =>
+      console.error('Failed to save monthly targets:', e)
+    );
   };
 
   return (
@@ -709,9 +706,8 @@ export default function App() {
             startingBalance={startingBalance}
             capitalBase={contributedCapital}
             userId={user?.id}
-            monthlyTargetAmount={monthlyTargetAmount}
-            monthlyTargetType={monthlyTargetType}
-            onTargetChange={handleTargetChange}
+            monthlyTargets={monthlyTargets}
+            onTargetsChange={handleTargetsChange}
             onAddTrade={handleAddTradeClick}
             onOpenChecklist={() => setIsChecklistOpen(true)}
             onOpenBinanceSync={() => setIsBinanceModalOpen(true)}

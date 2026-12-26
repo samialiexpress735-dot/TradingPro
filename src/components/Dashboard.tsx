@@ -14,6 +14,7 @@ import { TradesTabs } from './dashboard/TradesTabs';
 import { CumulativePnlChart, DailyPnlBars, ScoreRadar } from './dashboard/DashboardCharts';
 import { DATE_RANGE_OPTIONS, DateRangeKey, dailySeries, filterTradesByRange, journalScore } from '../utils/dashboardMetrics';
 import { calculateStats } from '../utils/calculations';
+import type { MonthlyTargets } from '../utils/monthlyTargets';
 import {
   TrendingUp,
   TrendingDown,
@@ -40,9 +41,8 @@ interface DashboardProps {
   /** Capital put into the account so far (starting capital + net deposits/withdrawals). */
   capitalBase?: number;
   userId?: string;
-  monthlyTargetAmount?: number;
-  monthlyTargetType?: 'dollar' | 'percent';
-  onTargetChange?: (type: 'dollar' | 'percent', val: number) => void;
+  monthlyTargets?: MonthlyTargets;
+  onTargetsChange?: (next: MonthlyTargets) => void;
   dailyLimit?: DailyLossLimitState;
   onAddTrade: () => void;
   onOpenChecklist: () => void;
@@ -61,9 +61,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   startingBalance,
   capitalBase,
   userId,
-  monthlyTargetAmount,
-  monthlyTargetType,
-  onTargetChange,
+  monthlyTargets = {},
+  onTargetsChange,
   dailyLimit,
   onAddTrade,
   onOpenChecklist,
@@ -204,10 +203,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <MonthlyTargetTracker
         trades={trades}
         startingBalance={capitalBase ?? startingBalance}
-        userId={userId}
-        initialTargetAmount={monthlyTargetAmount}
-        initialTargetType={monthlyTargetType}
-        onTargetChange={onTargetChange}
+        targets={monthlyTargets}
+        onTargetsChange={(next) => onTargetsChange?.(next)}
       />
     </div>
   );

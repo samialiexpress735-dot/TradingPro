@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+import { MonthlyTargets, sanitizeTargets } from '../utils/monthlyTargets';
 import { Trade, Strategy, DailyReview, CapitalTransaction } from '../types/trade';
 
 // Production Supabase project configuration
@@ -746,6 +747,8 @@ export interface UserSettings {
   startingBalance?: number;
   monthlyTargetAmount?: number;
   monthlyTargetType?: 'dollar' | 'percent';
+  /** Target per month, keyed "YYYY-MM". Replaces the single monthlyTargetAmount/Type. */
+  monthlyTargets?: MonthlyTargets;
   binanceApiKey?: string;
   currency?: string;
   riskPerTradePct?: number;
@@ -772,6 +775,7 @@ export async function fetchUserSettings(userId: string): Promise<UserSettings | 
           startingBalance: data.starting_balance !== null && data.starting_balance !== undefined ? Number(data.starting_balance) : 25000,
           monthlyTargetAmount: data.monthly_target_amount !== null && data.monthly_target_amount !== undefined ? Number(data.monthly_target_amount) : 2500,
           monthlyTargetType: data.monthly_target_type === 'percent' ? 'percent' : 'dollar',
+          monthlyTargets: sanitizeTargets(data.monthly_targets),
           binanceApiKey: data.binance_api_key || '',
           currency: data.currency || 'USD',
           riskPerTradePct: data.risk_per_trade_pct !== null && data.risk_per_trade_pct !== undefined ? Number(data.risk_per_trade_pct) : 1.0,
@@ -818,6 +822,7 @@ export async function saveUserSettings(
       if (payloadData.startingBalance !== undefined) dbPayload.starting_balance = payloadData.startingBalance;
       if (payloadData.monthlyTargetAmount !== undefined) dbPayload.monthly_target_amount = payloadData.monthlyTargetAmount;
       if (payloadData.monthlyTargetType !== undefined) dbPayload.monthly_target_type = payloadData.monthlyTargetType;
+      if (payloadData.monthlyTargets !== undefined) dbPayload.monthly_targets = payloadData.monthlyTargets;
       if (payloadData.binanceApiKey !== undefined) dbPayload.binance_api_key = payloadData.binanceApiKey;
       if (payloadData.currency !== undefined) dbPayload.currency = payloadData.currency;
       if (payloadData.riskPerTradePct !== undefined) dbPayload.risk_per_trade_pct = payloadData.riskPerTradePct;
@@ -831,7 +836,13 @@ export async function saveUserSettings(
 
       const { error } = await supabase.from('user_settings').upsert(dbPayload, { onConflict: 'user_id' });
       // If error occurred (e.g. some new columns not present in user's Supabase yet), retry with core fields
-      if (error) {
+      // Column not created yet (see CHANGES.md): save everything else instead of losing the whole save
+      let finalError = error;
+      if (error && /monthly_targets/i.test(error.message || '')) {
+        const { monthly_targets: _m, ...withoutTargets } = dbPayload;
+        ({ error: finalError } = await supabase.from('user_settings').upsert(withoutTargets, { onConflict: 'user_id' }));
+      }
+      if (finalError) {
         const corePayload = {
           user_id: userId,
           starting_balance: dbPayload.starting_balance,
