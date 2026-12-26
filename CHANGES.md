@@ -2,6 +2,30 @@
 
 Unzip over the repo root (same folder structure).
 
+## IMPORTANT: the app no longer ships another person's Supabase project
+Problem: src/lib/supabase.ts contained the original author's Supabase URL and publishable key as the default. Any copy of the app run
+         without its own VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY talked to THEIR project: sign-ups, trades, settings (and, in the old
+         Binance modal, the typed API key) were stored there, not with you.
+Now:     no default project. Without your own keys the app runs locally (data in the browser and on the local server) and cloud sign-in is off.
+         Set your own keys in .env (see .env.example) when you are ready for accounts.
+Action for you: if you ever ran this app with the old defaults and signed up or typed anything sensitive, treat that data as visible to that
+         project's owner. Do not reuse that password anywhere, and never type an exchange API key into any app that is not yours.
+
+## Account size at the start (first-run setup)
+Before: every install started at a hidden $25,000. The only way to change the base was to add deposits, which are cash flows, not capital.
+Now:    first launch shows "Set up your account": account size = starting capital (not a deposit). It is the base for % return, percent
+        monthly targets, position sizing and the equity curve. Presets, typed values (10000, $10,000, 10k, 2.5m), a live preview of the balance,
+        and a "just trying it" button for a $25,000 demo account. Later changes: Deposit / Withdraw -> "Change" next to Account size
+        (refused if it would push the balance below zero on any past day). Deposits and withdrawals still go in the ledger and do not change it.
+        Existing users (custom balance or ledger entries) are never asked.
+Storage: your account / the guest profile on the server, plus a browser flag so a failed load can never bring the screen back.
+DATABASE (only if you use Supabase): run once (also in supabase-schema.sql):
+             ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS account_setup_done BOOLEAN DEFAULT FALSE;
+New files: src/utils/accountSetup.ts, src/components/AccountSetupModal.tsx, tests/accountSetup.test.ts
+Changed:   src/App.tsx, src/components/DepositWithdrawModal.tsx, src/lib/supabase.ts, server.ts, supabase-schema.sql, data/tradepulse_db.json, docs/BLUEPRINT.md
+Verified in a browser: dialog on first launch, validation message, preview, save, still set after reload and in a fresh browser, change later.
+`npm test`: 69 passing. `npx tsc --noEmit`: clean.
+
 ## Monthly target: one per month, no month switching, "Past targets"
 Before: one amount for every month (default $2,500), plus arrows to browse months.
 Now:    each month has its own target (dollar or percent). The card always shows the current month. A month without a target says so and offers

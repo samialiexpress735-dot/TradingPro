@@ -55,6 +55,9 @@ interface DepositWithdrawModalProps {
    * `excludeId` leaves one entry out of the calculation (the entry being edited).
    */
   getWithdrawLimit?: (day: string, excludeId?: string) => number;
+  /** The account's starting capital, shown with a link to change it. */
+  accountSize?: number;
+  onEditAccountSize?: () => void;
 }
 
 export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
@@ -67,6 +70,8 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
   onDeleteTransaction,
   balanceAfterTransaction,
   getWithdrawLimit,
+  accountSize,
+  onEditAccountSize,
 }) => {
   const [activeTab, setActiveTab] = useState<'deposit' | 'withdraw' | 'history'>('deposit');
   const [amountStr, setAmountStr] = useState<string>('5000');
@@ -276,6 +281,14 @@ export const DepositWithdrawModal: React.FC<DepositWithdrawModalProps> = ({
             <div className="text-xl sm:text-2xl font-extrabold font-mono text-ink">
               ${currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
+            {accountSize !== undefined && onEditAccountSize && (
+              <div className="text-[11px] text-muted">
+                Account size (starting capital): <span className="font-mono font-semibold text-ink-soft">${accountSize.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>{' '}
+                <button type="button" onClick={onEditAccountSize} className="text-brand font-semibold hover:underline cursor-pointer">
+                  Change
+                </button>
+              </div>
+            )}
           </div>
           <div className="text-right">
             <span className="text-[10px] font-mono text-faint uppercase tracking-wider block">

@@ -83,6 +83,12 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [x] 10.3 "Past targets" button: every month with a target, newest first, with P&L, progress and Achieved / Missed / In progress
 - [~] 10.4 Needs `monthly_targets` column in Supabase (see CHANGES.md); works without it via browser storage
 
+## Phase 10b: Account size at the start (requested)
+- [x] 10b.1 First-run "Set up your account": account size = starting capital, not a deposit; presets, typed values like `10k`, live balance preview
+- [x] 10b.2 "Change" link in Deposit / Withdraw to edit the account size later (blocked if it would push any past day below zero)
+- [x] 10b.3 Existing users are never asked (anyone with a custom balance or ledger entries counts as set up)
+- [x] 10b.4 Removed the built-in third-party Supabase project (see CHANGES.md)
+
 ## Phase 11: Friends, sharing and contests (requested, see `docs/SOCIAL_PLAN.md`)
 - [ ] 11.1 Profiles and friend requests · [ ] 11.2 Share trades and strategies with performance · [ ] 11.3 Share a month
 - [ ] 11.4 Friends-only contests (self-reported) · [ ] 11.5 Verified contests (needs Phase 9)

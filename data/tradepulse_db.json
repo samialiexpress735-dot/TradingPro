@@ -18,7 +18,10 @@
         }
       ]
     },
-    "default_guest": {}
+    "default_guest": {
+      "startingBalance": 15000,
+      "accountSetupDone": true
+    }
   },
   "loginLogs": {}
 }

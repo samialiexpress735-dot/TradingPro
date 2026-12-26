@@ -25,6 +25,8 @@ import {
   UserSettings,
 } from './lib/supabase';
 import { Navbar } from './components/Navbar';
+import { AccountSetupModal } from './components/AccountSetupModal';
+import { inferAccountSetupDone, readLocalSetupDone, writeLocalSetupDone } from './utils/accountSetup';
 import { MonthlyTargets, loadLocalTargets, sanitizeTargets, saveLocalTargets } from './utils/monthlyTargets';
 import { Dashboard } from './components/Dashboard';
 import { TradeJournal } from './components/TradeJournal';
@@ -124,6 +126,10 @@ export default function App() {
   const [editingTrade, setEditingTrade] = useState<Partial<Trade> | null>(null);
   const [isChecklistOpen, setIsChecklistOpen] = useState(false);
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  // First-run account size step. `settingsChecked` waits for the saved settings to arrive so existing users never see it flash.
+  const [accountSetupDone, setAccountSetupDone] = useState<boolean>(() => readLocalSetupDone());
+  const [settingsChecked, setSettingsChecked] = useState(false);
+  const [isEditingAccountSize, setIsEditingAccountSize] = useState(false);
   const [capitalTransactions, setCapitalTransactions] = useState<CapitalTransaction[]>([]);
 
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
@@ -151,6 +157,10 @@ export default function App() {
     setUserSettings(settings);
     if (settings.startingBalance !== undefined && settings.startingBalance !== null) {
       setStartingBalance(settings.startingBalance);
+    }
+    if (inferAccountSetupDone(settings)) {
+      setAccountSetupDone(true);
+      writeLocalSetupDone();
     }
     const savedTargets = sanitizeTargets(settings.monthlyTargets);
     if (Object.keys(savedTargets).length > 0) {
@@ -296,6 +306,7 @@ export default function App() {
       } catch (err) {
         console.error('Error synchronizing with Supabase:', err);
       } finally {
+        setSettingsChecked(true);
         if (syncInFlightRef.current === uid) syncInFlightRef.current = null;
         setIsSyncing(false);
       }
@@ -326,11 +337,14 @@ export default function App() {
             setUser(stored);
             syncWithCloud(stored);
           } else {
-            fetchUserSettings('default_guest').then((settings) => {
-              if (settings) {
-                applyLoadedUserSettings(settings, 'default_guest');
-              }
-            });
+            fetchUserSettings('default_guest')
+              .then((settings) => {
+                if (settings) {
+                  applyLoadedUserSettings(settings, 'default_guest');
+                }
+              })
+              .catch(() => undefined)
+              .finally(() => setSettingsChecked(true));
           }
         }
       });
@@ -355,11 +369,14 @@ export default function App() {
         setUser(stored);
         syncWithCloud(stored);
       } else {
-        fetchUserSettings('default_guest').then((settings) => {
-          if (settings) {
-            applyLoadedUserSettings(settings, 'default_guest');
-          }
-        });
+        fetchUserSettings('default_guest')
+          .then((settings) => {
+            if (settings) {
+              applyLoadedUserSettings(settings, 'default_guest');
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => setSettingsChecked(true));
       }
     }
   }, [syncWithCloud, applyLoadedUserSettings]);
@@ -656,6 +673,21 @@ export default function App() {
     }
   };
 
+  // Account size = the capital the account started with. It is NOT a deposit (those live in the ledger).
+  const handleSetAccountSize = (size: number): string | null => {
+    // Changing the starting capital must not push the balance below zero on any past day
+    const err = validateCapitalChange(trades, size, capitalTransactions, capitalTransactions);
+    if (err) return err;
+    setStartingBalance(size);
+    setAccountSetupDone(true);
+    writeLocalSetupDone();
+    setIsEditingAccountSize(false);
+    saveUserSettings(user?.id ?? 'default_guest', { startingBalance: size, accountSetupDone: true }).catch((e) =>
+      console.error('Error saving account size:', e)
+    );
+    return null;
+  };
+
   // Monthly P&L targets: saved in the browser, and in the account (or the guest profile) so they follow you
   const handleTargetsChange = (next: MonthlyTargets) => {
     setMonthlyTargets(next);
@@ -845,6 +877,22 @@ export default function App() {
         onDeleteTransaction={handleDeleteCapitalTransaction}
         balanceAfterTransaction={balanceAfterTransaction}
         getWithdrawLimit={getWithdrawLimit}
+        accountSize={startingBalance}
+        onEditAccountSize={() => {
+          setIsDepositModalOpen(false);
+          setIsEditingAccountSize(true);
+        }}
+      />
+
+      <AccountSetupModal
+        open={isEditingAccountSize || (settingsChecked && !accountSetupDone)}
+        mode={isEditingAccountSize ? 'edit' : 'first-run'}
+        currentSize={startingBalance}
+        realizedPnl={realizedPnl}
+        cashFlowTotal={cashFlowTotal}
+        tradeCount={trades.filter((t) => t.status === 'closed').length}
+        onSave={handleSetAccountSize}
+        onClose={() => setIsEditingAccountSize(false)}
       />
 
       {/* PWA Offline Network Toast */}

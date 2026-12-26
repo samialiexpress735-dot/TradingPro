@@ -42,6 +42,7 @@ interface PersistentUserSettings {
   monthlyTargetAmount?: number;
   monthlyTargetType?: 'dollar' | 'percent';
   monthlyTargets?: Record<string, { amount: number; type: 'dollar' | 'percent'; base?: number }>;
+  accountSetupDone?: boolean;
   binanceApiKey?: string;
   capitalTransactions?: any[];
   googleSiteVerification?: string;

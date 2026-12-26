@@ -76,6 +76,8 @@ ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_target_amount 
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_target_type TEXT DEFAULT 'dollar';
 -- one target per month, e.g. {"2026-12": {"amount": 2500, "type": "dollar"}}
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS monthly_targets JSONB DEFAULT '{}'::jsonb;
+-- true once the person chose their account size (starting capital) in the first-run setup
+ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS account_setup_done BOOLEAN DEFAULT FALSE;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS binance_api_key TEXT;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS capital_adjustments JSONB DEFAULT '[]'::JSONB;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS google_site_verification TEXT;

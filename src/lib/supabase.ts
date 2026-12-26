@@ -2,9 +2,11 @@ import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import { MonthlyTargets, sanitizeTargets } from '../utils/monthlyTargets';
 import { Trade, Strategy, DailyReview, CapitalTransaction } from '../types/trade';
 
-// Production Supabase project configuration
-export const DEFAULT_SUPABASE_URL = 'https://tvzvzbsndptjcjjmwxfa.supabase.co';
-export const DEFAULT_SUPABASE_KEY = 'sb_publishable_M3VpKjLKHNS2skqEJ9yO5Q_1ZnGPaU7';
+// There is deliberately NO built-in Supabase project. Earlier versions shipped another person's project URL and key as the
+// default, so a deployment without its own settings would have stored your trades in THEIR database. Configure your own with
+// VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (see .env.example). Until then the app runs locally without cloud accounts.
+export const DEFAULT_SUPABASE_URL = '';
+export const DEFAULT_SUPABASE_KEY = '';
 
 // Retrieve Supabase environment variables or defaults
 export function getSupabaseCredentials(): { url: string; key: string } {
@@ -749,6 +751,8 @@ export interface UserSettings {
   monthlyTargetType?: 'dollar' | 'percent';
   /** Target per month, keyed "YYYY-MM". Replaces the single monthlyTargetAmount/Type. */
   monthlyTargets?: MonthlyTargets;
+  /** True once the person has chosen their account size (starting capital). */
+  accountSetupDone?: boolean;
   binanceApiKey?: string;
   currency?: string;
   riskPerTradePct?: number;
@@ -776,6 +780,7 @@ export async function fetchUserSettings(userId: string): Promise<UserSettings | 
           monthlyTargetAmount: data.monthly_target_amount !== null && data.monthly_target_amount !== undefined ? Number(data.monthly_target_amount) : 2500,
           monthlyTargetType: data.monthly_target_type === 'percent' ? 'percent' : 'dollar',
           monthlyTargets: sanitizeTargets(data.monthly_targets),
+          accountSetupDone: data.account_setup_done === true,
           binanceApiKey: data.binance_api_key || '',
           currency: data.currency || 'USD',
           riskPerTradePct: data.risk_per_trade_pct !== null && data.risk_per_trade_pct !== undefined ? Number(data.risk_per_trade_pct) : 1.0,
@@ -823,6 +828,7 @@ export async function saveUserSettings(
       if (payloadData.monthlyTargetAmount !== undefined) dbPayload.monthly_target_amount = payloadData.monthlyTargetAmount;
       if (payloadData.monthlyTargetType !== undefined) dbPayload.monthly_target_type = payloadData.monthlyTargetType;
       if (payloadData.monthlyTargets !== undefined) dbPayload.monthly_targets = payloadData.monthlyTargets;
+      if (payloadData.accountSetupDone !== undefined) dbPayload.account_setup_done = payloadData.accountSetupDone;
       if (payloadData.binanceApiKey !== undefined) dbPayload.binance_api_key = payloadData.binanceApiKey;
       if (payloadData.currency !== undefined) dbPayload.currency = payloadData.currency;
       if (payloadData.riskPerTradePct !== undefined) dbPayload.risk_per_trade_pct = payloadData.riskPerTradePct;
@@ -838,9 +844,9 @@ export async function saveUserSettings(
       // If error occurred (e.g. some new columns not present in user's Supabase yet), retry with core fields
       // Column not created yet (see CHANGES.md): save everything else instead of losing the whole save
       let finalError = error;
-      if (error && /monthly_targets/i.test(error.message || '')) {
-        const { monthly_targets: _m, ...withoutTargets } = dbPayload;
-        ({ error: finalError } = await supabase.from('user_settings').upsert(withoutTargets, { onConflict: 'user_id' }));
+      if (error && /monthly_targets|account_setup_done/i.test(error.message || '')) {
+        const { monthly_targets: _m, account_setup_done: _a, ...withoutNewColumns } = dbPayload;
+        ({ error: finalError } = await supabase.from('user_settings').upsert(withoutNewColumns, { onConflict: 'user_id' }));
       }
       if (finalError) {
         const corePayload = {
