@@ -1,4 +1,6 @@
 import { formatPnL } from '../utils/formatters';
+import { useShare } from './social/ShareContext';
+import { buildStrategySnapshot } from '../utils/shareSnapshots';
 import React, { useState, useMemo } from 'react';
 import { Strategy, Trade } from '../types/trade';
 import {
@@ -11,6 +13,7 @@ import {
   ListChecks,
   Edit3,
   Trash2,
+  Users,
   ShieldCheck,
   ChevronRight,
 } from 'lucide-react';
@@ -30,6 +33,7 @@ export const StrategyPlaybook: React.FC<StrategyPlaybookProps> = ({
   onUpdateStrategy,
   onDeleteStrategy,
 }) => {
+  const { openShare } = useShare();
   const [selectedStrategyId, setSelectedStrategyId] = useState<string>(strategies[0]?.id || '');
   const [isCreating, setIsCreating] = useState(false);
   const [newStratName, setNewStratName] = useState('');
@@ -220,20 +224,28 @@ export const StrategyPlaybook: React.FC<StrategyPlaybookProps> = ({
                   <p className="text-xs text-muted mt-1">{activeStrategy.description}</p>
                 </div>
 
-                {strategies.length > 1 && (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
-                    onClick={() => {
-                      if (window.confirm(`Delete strategy "${activeStrategy.name}"?`)) {
-                        onDeleteStrategy(activeStrategy.id);
-                        setSelectedStrategyId(strategies[0]?.id || '');
-                      }
-                    }}
-                    className="p-1.5 text-faint hover:text-loss hover:bg-sunken-strong rounded-lg transition cursor-pointer"
-                    title="Delete strategy"
+                    onClick={() => openShare({ kind: 'strategy', label: activeStrategy.name, build: (o) => buildStrategySnapshot(activeStrategy, trades, o) })}
+                    className="px-2.5 py-1.5 text-xs font-semibold text-brand border border-line-brand bg-surface-alt hover:bg-sunken rounded-lg transition cursor-pointer flex items-center gap-1.5"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Users className="w-3.5 h-3.5" /> Share with friends
                   </button>
-                )}
+                  {strategies.length > 1 && (
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Delete strategy "${activeStrategy.name}"?`)) {
+                          onDeleteStrategy(activeStrategy.id);
+                          setSelectedStrategyId(strategies[0]?.id || '');
+                        }
+                      }}
+                      className="p-1.5 text-faint hover:text-loss hover:bg-sunken-strong rounded-lg transition cursor-pointer"
+                      title="Delete strategy"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Strategy KPI Grid */}

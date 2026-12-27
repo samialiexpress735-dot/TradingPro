@@ -25,6 +25,9 @@ import {
   UserSettings,
 } from './lib/supabase';
 import { Navbar } from './components/Navbar';
+import { FriendsView } from './components/social/FriendsView';
+import { ShareProvider } from './components/social/ShareContext';
+import type { StrategySnapshot } from './utils/shareSnapshots';
 import { AccountSetupModal } from './components/AccountSetupModal';
 import { inferAccountSetupDone, readLocalSetupDone, writeLocalSetupDone } from './utils/accountSetup';
 import { MonthlyTargets, loadLocalTargets, sanitizeTargets, saveLocalTargets } from './utils/monthlyTargets';
@@ -61,8 +64,15 @@ import {
 export default function App() {
   // Navigation tab state
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'journal' | 'review' | 'calculator' | 'playbook' | 'analytics' | 'news'
-  >('dashboard');
+    'dashboard' | 'journal' | 'review' | 'calculator' | 'playbook' | 'analytics' | 'news' | 'friends'
+  >(() => {
+    // An invite link looks like /?friend=their_handle: open the Friends page
+    try {
+      return new URLSearchParams(window.location.search).has('friend') ? 'friends' : 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const newsBadgeCount = useNewsBadge(activeTab === 'news');
   const [journalMistakeFilter, setJournalMistakeFilter] = useState<string>('all');
 
@@ -688,6 +698,18 @@ export default function App() {
     return null;
   };
 
+  // A friend's shared strategy: copy only its rules and description into my own list
+  const handleCopyStrategy = (s: StrategySnapshot) => {
+    handleAddStrategy({
+      id: `strat-${Date.now()}`,
+      name: `${s.name} (from a friend)`.slice(0, 60),
+      description: s.description,
+      color: s.color,
+      rules: s.rules,
+    });
+    notify('success', `Copied "${s.name}" to your strategies.`);
+  };
+
   // Monthly P&L targets: saved in the browser, and in the account (or the guest profile) so they follow you
   const handleTargetsChange = (next: MonthlyTargets) => {
     setMonthlyTargets(next);
@@ -698,6 +720,7 @@ export default function App() {
   };
 
   return (
+    <ShareProvider startingBalance={startingBalance} userKey={user?.id} onGoToFriends={() => setActiveTab('friends')}>
     <div className="min-h-screen bg-canvas text-ink flex flex-col lg:pl-60 font-sans selection:bg-accent selection:text-white">
       {/* Navigation Header */}
       <Navbar
@@ -796,6 +819,10 @@ export default function App() {
 
         {activeTab === 'analytics' && (
           <AnalyticsView trades={trades} stats={performanceStats} />
+        )}
+
+        {activeTab === 'friends' && (
+          <FriendsView userKey={user?.id} onOpenAuth={() => setIsAuthModalOpen(true)} onCopyStrategy={handleCopyStrategy} />
         )}
 
         {activeTab === 'news' && (
@@ -912,5 +939,6 @@ export default function App() {
       {/* Action feedback (delete / duplicate / sync problems) */}
       <ToastHost toast={toast} onDismiss={() => setToast(null)} />
     </div>
+    </ShareProvider>
   );
 }

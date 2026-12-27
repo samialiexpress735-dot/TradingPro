@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calculator,
   Layers,
+  Users,
   BarChart3,
   Plus,
   ShieldCheck,
@@ -23,7 +24,7 @@ import { UserMenu } from './UserMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { Trade } from '../types/trade';
 
-export type TabId = 'dashboard' | 'journal' | 'review' | 'calculator' | 'playbook' | 'analytics' | 'news';
+export type TabId = 'dashboard' | 'journal' | 'review' | 'calculator' | 'playbook' | 'analytics' | 'news' | 'friends';
 
 interface NavbarProps {
   activeTab: TabId;
@@ -80,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'journal', label: 'Trade Log', desc: 'Every execution, filters and CSV import', icon: BookOpen },
       { id: 'analytics', label: 'Reports', desc: 'Edge, expectancy and breakdowns', icon: BarChart3 },
       { id: 'playbook', label: 'Strategies', desc: 'Setups, rules and win rates', icon: Layers },
+      { id: 'friends', label: 'Friends', desc: 'Share trades and strategies', icon: Users },
     ],
   },
   {

@@ -1,51 +1,36 @@
-# Friends, sharing and contests: plan
+# Friends and sharing
 
-Status: planned, not built. Needs your answer to the question at the bottom.
+Status: **built** (friends, requests, blocking, sharing trades / strategies / months, shared-with-me, revoke). **Contests are not built** (agreed: later).
 
-## What you asked for
-Connect with other users like friends, and share trades, contests and the strategies you built, together with how they performed.
+## How it works now
+- Needs your own Supabase project. Run `supabase-schema.sql`, then `supabase/social.sql`, put your keys in `.env`, sign up, open **Friends**.
+- Pick a handle. Add friends by exact handle or by your invite link (`/?friend=your_handle`). They must accept. Nobody can browse or search users.
+- Share a **trade** (Trade Log, people icon), a **strategy** (Strategies, "Share with friends") or a **month** (Monthly targets, Past targets, people icon).
+- You choose all friends or only some. **Hide dollar amounts is on by default**: friends see %, R-multiple, win rate, profit factor and a % return curve.
+- A share is a frozen snapshot you can stop sharing at any time. Friends can copy a strategy's rules into their own list.
+- Never included, even with amounts shown: notes, screenshots, emotions, mistakes, ids, your account size.
+- "Preview with sample friends" (Friends page, shown when Supabase is not set up) lets you see every screen with made-up friends. Nothing is stored or sent.
 
-## What it requires
-Today the app works for one person on one device (or one Supabase account). Sharing needs real accounts, so everything here needs
-**Supabase sign-in** and new database tables with row-level security (RLS). It cannot work for signed-out guests.
-
-## Data model (Supabase)
-| Table | Purpose |
+## What was tested, and what was not
+| Part | How it was checked |
 |---|---|
-| `profiles` | public handle (unique username), display name, avatar colour. No email shown to others. |
-| `friendships` | requester, addressee, status (pending / accepted / blocked). Accept before anything is visible. |
-| `shares` | one row per thing shared: type (trade / strategy / month), owner, a frozen JSON snapshot, visibility (friends / one friend / link), created_at, revoked_at. |
-| `contests` | name, rules (metric, start, end), owner, status. |
-| `contest_members` | contest, user, joined_at. |
-| `contest_entries` | contest, user, period result (P&L %, trades, win rate), source (`csv` / `manual` / `api`), updated_at. |
+| Database rules (who can see/do what) | `python3 tests/db/social_rls_test.py`: 67 checks on a real Postgres with simulated users (alice, bob, carol, dave, anonymous). Covers strangers, requests, accepting, unfriending, blocking, revoking, selected-friends shares, forged shares, edits, oversize data. |
+| What a share contains | `tests/shareSnapshots.test.ts`: proves a hidden share contains no amounts, size, prices, notes or ids. |
+| Screens and flows | Browser run in preview mode: add friend, accept, validation, share a trade to a chosen friend, share a strategy, copy a friend's strategy, revoke. |
+| The client code that talks to Supabase (`src/lib/social.ts`) | Type-checked only. **Not run against a live Supabase**, because this environment cannot reach one. |
 
-RLS rules: you read your own rows; you read a friend's `shares` only if the friendship is accepted and the share is not revoked;
-contest members read the contest and each other's entries; nobody can read anyone's raw trades, only what was shared.
+## Your first real test (10 minutes, two accounts)
+1. Run both SQL files in your Supabase project. Add your keys to `.env`. Start the app.
+2. Account A (normal window): sign up, Friends, choose handle `anna_test`.
+3. Account B (private window): sign up, choose handle `ben_test`.
+4. B sends a request to `anna_test`. A accepts it under "Requests for you".
+5. A shares a trade with amounts hidden. B opens "Shared with me": it should show return % and R, no dollars.
+6. A shares a strategy to "Only friends I pick" and picks nobody: the Share button must stay disabled.
+7. A stops sharing the trade: it must disappear from B after a refresh.
+8. B blocks A: A must not be able to find B or send a request.
+If any step fails, send me the message you see.
 
-## Privacy defaults (my proposal)
-1. Finding people: by **username or invite link**. No search by email.
-2. A share is a **snapshot** taken at the moment you share, so friends do not see later edits, and you can revoke it.
-3. **Hide amounts is ON by default**: friends see percent, R-multiple, win rate and profit factor, not dollar figures. You can switch it off per share.
-4. Notes, screenshots and psychology fields are **not** included unless you tick them.
-5. Blocking removes you from each other's views immediately.
-
-## What a shared strategy contains
-Name, description, the pre-trade rules, and its performance (trades, win rate, profit factor, expectancy, equity curve) over the
-period you pick. Friends can read it; they cannot edit yours. A "Copy to my strategies" button creates their own copy of the rules only.
-
-## Contests (the hard part)
-- Private, invite-only among friends. Ranked by one metric chosen up front (default: % return over the period, so account size does not matter).
-- **Trust problem:** results from CSV files or manual entries are self-reported and can be edited. Until Binance API sync (Blueprint
-  Phase 9) exists, every entry is labelled "self-reported". Only `api`-sourced entries could be shown as "verified".
-  Contest prizes or public rankings should wait for verified data.
-
-## Build order
-1. Profiles + friend requests (invite link / username), block, remove friend.
-2. Share a trade or a strategy with friends (snapshot, hide-amounts option, revoke), "Shared with me" page.
-3. Share a month summary (the new monthly target history can feed this).
-4. Friends-only contests with self-reported entries, clearly labelled.
-5. Verified contests once Phase 9 (API sync) is done.
-
-## Not testable by me
-I cannot run two real accounts against your Supabase from here. I can write the tables, policies and screens and test the logic with
-unit tests and a local mock, but the first real two-account test has to be done by you (I will give a short script).
+## Known limits
+- No notifications: friends see new requests and shares when they open the page.
+- Request spam is limited to 50 pending per person; there is no report button yet.
+- Contests need verified results (Binance sync, Blueprint phase 9) to be fair. Planned after that.

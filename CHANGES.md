@@ -2,6 +2,22 @@
 
 Unzip over the repo root (same folder structure).
 
+## Friends and sharing (contests later)
+New Friends page (sidebar): choose a handle, add friends by exact handle or invite link, accept / decline / cancel requests, unfriend, block.
+Share buttons: Trade Log (people icon), Strategies ("Share with friends"), Monthly targets -> Past targets (people icon per month).
+Share dialog: all friends or only chosen ones; "Hide dollar amounts" on by default (friends then see %, R, win rate, profit factor, a % curve).
+Shares are frozen snapshots built from an allow-list: notes, screenshots, emotions, mistakes, ids and your account size are never included.
+Friends can "Copy rules to my strategies". You can stop sharing at any time.
+Without your own Supabase the page explains what to set up and offers a preview with sample friends (nothing stored or sent).
+DATABASE: run supabase/social.sql once in your Supabase SQL editor (after supabase-schema.sql). It is safe to run again.
+Security: every table has row-level security; creating/accepting friendships and blocking go through functions; strangers cannot be listed;
+          blocks are invisible to the blocked person; anonymous visitors get nothing. Tested with 67 checks on a real Postgres.
+Not tested: the Supabase client calls against a live project (see docs/SOCIAL_PLAN.md for a 10-minute two-account test).
+New files: supabase/social.sql, tests/db/social_rls_test.py, src/lib/social.ts, src/utils/shareSnapshots.ts, tests/shareSnapshots.test.ts,
+           src/components/social/FriendsView.tsx, ShareContext.tsx, SharedCard.tsx
+Changed:   src/App.tsx, src/components/Navbar.tsx, TradeJournal.tsx, StrategyPlaybook.tsx, MonthlyTargetHistory.tsx, docs/SOCIAL_PLAN.md, docs/BLUEPRINT.md
+`npm test`: 77 passing. `npx tsc --noEmit`: clean. `python3 tests/db/social_rls_test.py`: 67 passing.
+
 ## IMPORTANT: the app no longer ships another person's Supabase project
 Problem: src/lib/supabase.ts contained the original author's Supabase URL and publishable key as the default. Any copy of the app run
          without its own VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY talked to THEIR project: sign-ups, trades, settings (and, in the old

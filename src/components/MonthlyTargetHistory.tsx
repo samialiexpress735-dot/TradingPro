@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
-import { CheckCircle2, Clock, History, X, XCircle, CalendarClock } from 'lucide-react';
+import { CheckCircle2, Clock, History, X, XCircle, CalendarClock, Users } from 'lucide-react';
+import { useShare } from './social/ShareContext';
+import { buildMonthSnapshot } from '../utils/shareSnapshots';
 import { Trade } from '../types/trade';
 import { formatPnL } from '../utils/formatters';
 import { MonthlyTargets, TargetRow, TargetStatus, monthLabel, summarizeTargets } from '../utils/monthlyTargets';
@@ -13,7 +15,7 @@ const STATUS: Record<TargetStatus, { label: string; cls: string; Icon: React.Com
   upcoming: { label: 'Upcoming', cls: 'bg-surface-alt text-muted border-line', Icon: CalendarClock },
 };
 
-const Row: React.FC<{ r: TargetRow }> = ({ r }) => {
+const Row: React.FC<{ r: TargetRow; onShare: () => void }> = ({ r, onShare }) => {
   const st = STATUS[r.status];
   const bar = Math.max(0, Math.min(100, r.progressPct));
   const winRate = r.wins + r.losses > 0 ? Math.round((r.wins / (r.wins + r.losses)) * 100) : null;
@@ -21,8 +23,15 @@ const Row: React.FC<{ r: TargetRow }> = ({ r }) => {
     <li className="p-3.5 bg-surface-alt border border-line-soft rounded-xl">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-ink text-sm">{monthLabel(r.month)}</span>
-        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap ${st.cls}`}>
-          <st.Icon className="w-3 h-3" /> {st.label}
+        <span className="flex items-center gap-2">
+          {r.status !== 'upcoming' && (
+            <button type="button" onClick={onShare} aria-label={`Share ${monthLabel(r.month)} with friends`} title="Share with friends" className="p-1 rounded-lg text-muted hover:text-brand hover:bg-sunken cursor-pointer">
+              <Users className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap ${st.cls}`}>
+            <st.Icon className="w-3 h-3" /> {st.label}
+          </span>
         </span>
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2 font-mono text-xs">
@@ -49,6 +58,7 @@ const Row: React.FC<{ r: TargetRow }> = ({ r }) => {
 /** Every month that has a target, newest first, with how each one went. */
 export const MonthlyTargetHistory: React.FC<{ open: boolean; onClose: () => void; targets: MonthlyTargets; trades: Trade[] }> = ({ open, onClose, targets, trades }) => {
   const summary = useMemo(() => summarizeTargets(targets, trades), [targets, trades]);
+  const { openShare } = useShare();
 
   useEffect(() => {
     if (!open) return;
@@ -100,7 +110,7 @@ export const MonthlyTargetHistory: React.FC<{ open: boolean; onClose: () => void
               </div>
               <ul className="space-y-2.5">
                 {summary.rows.map((r) => (
-                  <Row key={r.month} r={r} />
+                  <Row key={r.month} r={r} onShare={() => openShare({ kind: 'month', label: monthLabel(r.month), build: (o) => buildMonthSnapshot(r.month, trades, targets, o) })} />
                 ))}
               </ul>
             </>

@@ -23,11 +23,14 @@ import {
   Frown,
   AlertOctagon,
   Share2,
+  Users,
   FileSpreadsheet,
   BookOpen,
   Zap,
 } from 'lucide-react';
 import { CsvImportModal } from './CsvImportModal';
+import { useShare } from './social/ShareContext';
+import { buildTradeSnapshot } from '../utils/shareSnapshots';
 import { SocialTradeCardModal } from './SocialTradeCardModal';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -68,6 +71,7 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
   const [expandedTradeId, setExpandedTradeId] = useState<string | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const { openShare } = useShare();
   const [cardModalTrade, setCardModalTrade] = useState<Trade | null>(null);
   const [tradeToDelete, setTradeToDelete] = useState<Trade | null>(null);
   const [showFilters, setShowFilters] = useState(false);
@@ -695,10 +699,20 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                           onClick={(e) => e.stopPropagation()} // Don't toggle row expand
                         >
                           <div className="flex items-center justify-end gap-1">
+                            {trade.status === 'closed' && (
+                              <button
+                                onClick={() => openShare({ kind: 'trade', label: `${trade.symbol} ${trade.direction}`, build: (o) => buildTradeSnapshot(trade, o) })}
+                                className="w-8 h-8 inline-flex items-center justify-center text-muted hover:text-brand hover:bg-sunken-strong rounded-lg cursor-pointer"
+                                title="Share with friends"
+                                aria-label="Share with friends"
+                              >
+                                <Users className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
                               onClick={() => setCardModalTrade(trade)}
                               className="w-8 h-8 inline-flex items-center justify-center text-muted hover:text-brand hover:bg-sunken-strong rounded-lg transition cursor-pointer"
-                              title="Export / Share Trade Card"
+                              title="Export trade card (image)"
                               aria-label="Share trade card"
                             >
                               <Share2 className="w-4 h-4" />
@@ -949,6 +963,14 @@ export const TradeJournal: React.FC<TradeJournalProps> = ({
                       </span>
                     </div>
                     <div className="flex gap-2">
+                      {trade.status === 'closed' && (
+                        <button
+                          onClick={() => openShare({ kind: 'trade', label: `${trade.symbol} ${trade.direction}`, build: (o) => buildTradeSnapshot(trade, o) })}
+                          className="flex-1 h-9 rounded-xl border border-line bg-surface text-xs font-semibold text-ink-soft flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" /> Friends
+                        </button>
+                      )}
                       <button
                         onClick={() => setCardModalTrade(trade)}
                         className="flex-1 h-9 rounded-xl border border-line bg-surface text-xs font-semibold text-ink-soft flex items-center justify-center gap-1.5 cursor-pointer"

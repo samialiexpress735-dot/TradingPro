@@ -89,9 +89,13 @@ Font: Inter. Radius: 12px cards, 8px inputs and buttons. Spacing scale: 4/8/12/1
 - [x] 10b.3 Existing users are never asked (anyone with a custom balance or ledger entries counts as set up)
 - [x] 10b.4 Removed the built-in third-party Supabase project (see CHANGES.md)
 
-## Phase 11: Friends, sharing and contests (requested, see `docs/SOCIAL_PLAN.md`)
-- [ ] 11.1 Profiles and friend requests · [ ] 11.2 Share trades and strategies with performance · [ ] 11.3 Share a month
-- [ ] 11.4 Friends-only contests (self-reported) · [ ] 11.5 Verified contests (needs Phase 9)
+## Phase 11: Friends and sharing (requested, see `docs/SOCIAL_PLAN.md`)
+- [x] 11.1 Profiles, friend requests (handle or invite link), accept / decline, unfriend, block
+- [x] 11.2 Share trades and strategies with their performance; Shared with me; My shares; stop sharing; copy a friend's strategy rules
+- [x] 11.3 Share a month (from Past targets)
+- [x] 11.4 Database rules tested on a real Postgres (67 checks)
+- [~] 11.5 Live two-account test on your own Supabase (checklist in SOCIAL_PLAN.md): needs you
+- [ ] 11.6 Contests (later, after verified Binance sync)
 
 ## Phase 9: Real Binance sync (agreed: after Phase 3/4 are done)
 - [ ] 9.1 Server endpoint that reads trades with a read-only API key (signed requests, per-symbol time windows)
